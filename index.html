@@ -1131,7 +1131,12 @@ $("otherPanel").addEventListener("click", run(async e => {
         return creadas;
       });
       const msg = `Done: ${n} classes created.`;
-      return state.tab === "horarios" ? renderSchedule(msg, festivoEscrito()) : toast(msg);
+      if (state.tab === "horarios") renderSchedule(msg, festivoEscrito()); else toast(msg);
+      // Classes se recarga al entrar: aquí solo hace falta si ya está abierta o si su carga se pidió antes de terminar
+      if (state.tab !== "clases" && !cargando) return;
+      try { if (await loadMonth()) refrescar(); }
+      catch (err) { if (err === CADUCADA) throw err; console.error(err); toast(`${msg} The calendar could not be refreshed`); }
+      return;
     }
   }
   await loadSchedule();
