@@ -494,6 +494,12 @@ const CADUCADA = new Error("Session changed");
 async function q(p){ const s = sesion; const { data, error } = await p; if (s !== sesion) throw CADUCADA; if (error) throw error; return data; }
 function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(t._t); t._t = setTimeout(() => t.classList.add("hidden"), 4000); }
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e === CADUCADA) return; console.error(e); toast(e.message || "Something went wrong"); } };
+// Desactiva el botón mientras dura la petición y lo deja como estaba al acabar, también si falla
+async function ocupado(b, texto, fn){
+  const antes = b.textContent;
+  b.disabled = true; b.textContent = texto;
+  try { return await fn(); } finally { b.disabled = false; b.textContent = antes; }
+}
 // Doble clic: lo que borra ignora el clic que llega menos de 600 ms después del anterior y en el mismo sitio
 let ultimoClic = null, clicSeguido = false;
 document.addEventListener("click", e => {
@@ -506,9 +512,8 @@ async function login(){
   const usuario = $("userInput").value.trim().toLowerCase().replace(/@.*$/, ""); // admite "nora" o "nora@clases.app"
   const password = $("passInput").value;
   if (!usuario || !password) return;
-  $("loginBtn").disabled = true; $("loginError").textContent = "";
-  const { error } = await sb.auth.signInWithPassword({ email: usuario + DOMINIO, password });
-  $("loginBtn").disabled = false;
+  $("loginError").textContent = "";
+  const { error } = await ocupado($("loginBtn"), "Log in", () => sb.auth.signInWithPassword({ email: usuario + DOMINIO, password }));
   if (error) { $("loginError").textContent = "Wrong username or password"; return; }
   await start();
 }
@@ -705,14 +710,18 @@ async function generarAhora(btn){
   const box = btn.closest(".plan"), cid = Number(box.dataset.cid);
   const texto = box.querySelector("[data-plan]").value.trim();
   if (!texto) return toast("Write the lesson plan first");
-  btn.disabled = true; btn.textContent = "Generating… (about 1 min)";
-  box.querySelector(".plan-status").textContent = "Generating…";
-  await guardarPauta(cid, texto);
-  const s = sesion;
-  const { error } = await sb.functions.invoke("generar-clase", { body: { clase_id: cid } });
-  if (s !== sesion) return;
-  if (error) { let msg = error.message; try { msg = (await error.context.json()).error || msg; } catch {} toast(msg); }
-  if (await loadMonth()) render();
+  const st = box.querySelector(".plan-status");
+  st.textContent = "Generating…";
+  try {
+    await ocupado(btn, "Generating… (about 1 min)", async () => {
+      await guardarPauta(cid, texto);
+      const s = sesion;
+      const { error } = await sb.functions.invoke("generar-clase", { body: { clase_id: cid } });
+      if (s !== sesion) return;
+      if (error) { let msg = error.message; try { msg = (await error.context.json()).error || msg; } catch {} toast(msg); }
+      if (await loadMonth()) render();
+    });
+  } finally { const c = claseDe(cid); if (c) st.textContent = estadoPauta(c)[0]; }
 }
 
 /* ===== Vista Mónica: clases del día ===== */
@@ -887,8 +896,8 @@ $("mainPanel").addEventListener("click", run(async e => {
     case "del":
       if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = "Sure?"; return; }
       if (clicSeguido) return;
-      b.disabled = true;
-      return borrarClase(id);
+      b.classList.remove("confirm"); b.textContent = "Delete";
+      return ocupado(b, "Deleting…", () => borrarClase(id));
     case "add-res": state.editing.recursos.push(nuevoRecurso()); return renderEditor();
     case "del-res": {
       if (clicSeguido) return;
@@ -1021,9 +1030,11 @@ $("otherPanel").addEventListener("click", run(async e => {
       await q(sb.from("festivos").delete().eq("fecha", b.dataset.fecha));
       break;
     case "regen": {
-      b.disabled = true; b.textContent = "Working…";
-      const n = await q(sb.rpc("regenerar_clases"));
-      await loadSchedule();
+      const n = await ocupado(b, "Working…", async () => {
+        const creadas = await q(sb.rpc("regenerar_clases"));
+        await loadSchedule();
+        return creadas;
+      });
       return renderSchedule(`Done: ${n} classes created.`);
     }
   }
