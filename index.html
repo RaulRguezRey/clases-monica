@@ -1134,7 +1134,8 @@ $("otherPanel").addEventListener("click", run(async e => {
       const fecha = antes[0], nombre = antes[1].trim();
       $("scheduleMsg").textContent = fecha && nombre ? "" : "Date and name are required"; // sin repintar, para no borrar lo escrito
       if (!fecha || !nombre) return;
-      await q(sb.from("festivos").insert({ fecha, nombre }));
+      try { await q(sb.from("festivos").insert({ fecha, nombre })); }
+      catch (err) { if (err.code !== "23505") throw err; return toast("That day is already a holiday"); }
       if (campos.every((x, i) => x.value === antes[i])) campos.forEach(x => x.value = ""); // salvo que ya escriba el siguiente
       break;
     }
