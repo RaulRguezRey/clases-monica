@@ -493,9 +493,12 @@ const CADUCADA = new Error("Session changed");
 async function q(p){ const s = sesion; const { data, error } = await p; if (s !== sesion) throw CADUCADA; if (error) throw error; return data; }
 function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(t._t); t._t = setTimeout(() => t.classList.add("hidden"), 4000); }
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e === CADUCADA) return; console.error(e); toast(e.message || "Something went wrong"); } };
-// Doble clic: lo que borra ignora el clic que llega menos de 600 ms después del anterior
-let ultimoClic = -Infinity, clicSeguido = false;
-document.addEventListener("click", e => { clicSeguido = e.timeStamp - ultimoClic < 600; ultimoClic = e.timeStamp; }, true);
+// Doble clic: lo que borra ignora el clic que llega menos de 600 ms después del anterior y en el mismo sitio
+let ultimoClic = null, clicSeguido = false;
+document.addEventListener("click", e => {
+  const u = ultimoClic; ultimoClic = e;
+  clicSeguido = !!u && e.timeStamp - u.timeStamp < 600 && Math.hypot(e.clientX - u.clientX, e.clientY - u.clientY) < 30;
+}, true);
 
 /* ===== Acceso ===== */
 async function login(){
