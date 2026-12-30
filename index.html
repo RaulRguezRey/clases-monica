@@ -864,6 +864,7 @@ $("mainPanel").addEventListener("click", run(async e => {
       return borrarClase(id);
     case "add-res": state.editing.recursos.push(nuevoRecurso()); return renderEditor();
     case "del-res": {
+      if (clicSeguido) return;
       const [r] = state.editing.recursos.splice(Number(b.closest(".res-row").dataset.i), 1);
       if (r.id) state.editing.borrados.push(r);
       return renderEditor();
@@ -973,6 +974,7 @@ $("otherPanel").addEventListener("click", run(async e => {
       await q(sb.from("horarios").insert({ alumno_id: state.alumnos[0].id, dia_semana: 1 }));
       break;
     case "del-h":
+      if (clicSeguido) return;
       await q(sb.from("horarios").delete().eq("id", Number(b.closest(".sch-row").dataset.hid)));
       break;
     case "add-f": {
@@ -982,6 +984,7 @@ $("otherPanel").addEventListener("click", run(async e => {
       break;
     }
     case "del-f":
+      if (clicSeguido) return;
       await q(sb.from("festivos").delete().eq("fecha", b.dataset.fecha));
       break;
     case "regen": {
