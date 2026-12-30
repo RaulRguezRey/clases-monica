@@ -30,6 +30,7 @@
   .login-card input:focus{border-color:var(--accent)}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:12px;font-weight:700;white-space:nowrap}
   .btn:disabled{opacity:.4;cursor:default}
+  main[inert]{opacity:.6}
   .btn-primary{background:var(--accent);color:var(--accent-ink);width:100%;margin-top:14px;font-size:17px;min-height:48px}
   .btn-accent{background:var(--accent);color:var(--accent-ink)}
   .btn-ghost{border:1.5px solid var(--border);background:var(--surface)}
@@ -545,6 +546,7 @@ function limpiarSesion(){
   sesion++;
   Object.assign(state, { perfil: null, alumnos: [], clases: [], horarios: [], festivos: [], selected: null, tab: "clases", editing: null, filtroVerbos: "" });
   closeViewer(); closeDeck(); deck.lesson = null;
+  $("clasesView").inert = false;
   $("viewerOpen").removeAttribute("href");
   ["userName", "calGrid", "legend", "mainPanel", "otherPanel", "viewerTitle", "deckTitle", "deckStage", "deckDots", "spkText", "toast"].forEach(id => $(id).innerHTML = "");
   $("toast").classList.add("hidden");
@@ -633,6 +635,7 @@ $("calGrid").addEventListener("click", run(async e => {
   state.selected = b.dataset.date;
   goToMonth(state.selected);
   const vigente = state.month === mesAntes || await loadMonth();
+  if (state.editing?.guardando) return renderCal();
   if (state.editing) { state.editing.fecha = state.selected; renderCal(); const inp = document.querySelector('[data-f="fecha"]'); if (inp) inp.value = state.selected; return; }
   if (!vigente) return;
   render();
@@ -780,7 +783,7 @@ function renderEditor(msg = ""){
     <div class="error" id="editorError">${esc(msg)}</div>
     <div class="editor-actions">
       <button class="btn btn-ghost" data-action="cancel">Cancel</button>
-      <button class="btn btn-accent" data-action="save" id="saveBtn">Save class</button>
+      <button class="btn btn-accent" data-action="save" id="saveBtn" ${d.guardando ? "disabled" : ""}>${d.guardando ? "Saving…" : "Save class"}</button>
     </div>`;
 }
 
@@ -791,9 +794,13 @@ async function borrarArchivos(paths){
   catch (e) { if (e === CADUCADA) throw e; console.warn("Archivos sin borrar:", paths, e); }
 }
 
+// Mientras se guarda no se puede tocar ni el editor ni el calendario
+function bloquearEditor(d, si){ d.guardando = si; $("clasesView").inert = si; }
+
 async function guardarClase(){
   const d = state.editing;
   if (!d.alumno_id || !d.fecha || !d.titulo.trim()) return renderEditor("Student, date and title are required");
+  bloquearEditor(d, true);
   $("saveBtn").disabled = true; $("saveBtn").textContent = "Saving…";
   try {
     const campos = { alumno_id: d.alumno_id, fecha: d.fecha, hora: d.hora || null, titulo: d.titulo.trim(), tema: (d.tema || "").trim() || null };
@@ -828,11 +835,15 @@ async function guardarClase(){
       else r.id = (await q(sb.from("recursos").insert(fila).select("id").single())).id;
       if (r.oldPaths) { const paths = r.oldPaths; r.oldPaths = null; await borrarArchivos(paths); }
     }
+    bloquearEditor(d, false);
     state.editing = null; state.selected = d.fecha; goToMonth(d.fecha);
     if (await loadMonth()) render();
   } catch (err) {
     if (err === CADUCADA) throw err;
-    renderEditor(err.code === "23505" ? "This student already has a class on that date" : err.message);
+    bloquearEditor(d, false);
+    const msg = err.code === "23505" ? "This student already has a class on that date" : err.message;
+    renderEditor(msg);
+    if (state.tab !== "clases") toast(msg);
   }
 }
 
