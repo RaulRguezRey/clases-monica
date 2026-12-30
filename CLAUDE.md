@@ -8,6 +8,7 @@ Web para las clases particulares de inglés de Mónica. Los alumnos ven su calen
 - No hagas cambios en Supabase (datos, tablas, permisos, funciones) sin que el usuario apruebe ese cambio concreto.
 - Haz un commit por cada arreglo o mejora, con el mensaje en español. No hagas `push` ni reescribas el historial sin que el usuario lo pida.
 - El historial de git está fuera de Google Drive, en `C:/Users/Raúl/git/Clases_Monica.git`, porque Drive puede dañarlo. El archivo `.git` de esta carpeta solo apunta allí: no lo borres.
+- Copia en GitHub: `RaulRguezRey/clases-monica`, privado. No lo hagas público.
 - `supabase/exportado/` puede tener información interna: no lo subas a git ni copies su contenido en las fichas.
 - La carpeta se sincroniza con Google Drive: no instales `node_modules` aquí.
 
