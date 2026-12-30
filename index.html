@@ -1037,7 +1037,9 @@ $("otherPanel").addEventListener("input", e => {
 });
 
 /* ===== Visor de archivos ===== */
+let apertura = 0; // cambia al abrir o cerrar: una carga de otra apertura se descarta
 async function openResource(r){
+  const n = ++apertura;
   $("viewerTitle").textContent = r.nombre;
   const body = $("viewerBody");
   let url = r.url;
@@ -1045,6 +1047,7 @@ async function openResource(r){
     if (!r.storage_path) url = null;
     else url = (await q(sb.storage.from(BUCKET).createSignedUrl(r.storage_path, 3600))).signedUrl; // enlace temporal (1 h)
   }
+  if (n !== apertura) return;
   $("viewer").classList.remove("hidden");
   if (!url){
     body.innerHTML = `<div class="placeholder">No file attached yet</div>`;
@@ -1052,10 +1055,10 @@ async function openResource(r){
     return;
   }
   $("viewerOpen").href = url; $("viewerOpen").classList.remove("hidden");
-  if (r.tipo === "pdf") return renderPdf({ url });
+  if (r.tipo === "pdf") return renderPdf({ url }, n);
   body.innerHTML = r.tipo === "imagen" ? `<img src="${esc(url)}" alt="">` : `<iframe src="${esc(url)}" allowfullscreen></iframe>`;
 }
-async function renderPdf(src){
+async function renderPdf(src, turno){
   const body = $("viewerBody");
   body.innerHTML = `<div class="placeholder">Loading PDF…</div>`;
   try {
@@ -1063,11 +1066,12 @@ async function renderPdf(src){
     if (!lib) throw new Error("PDF viewer not loaded");
     lib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
     const pdf = await lib.getDocument(src).promise;
+    if (turno !== apertura) return;
     const wrap = document.createElement("div"); wrap.className = "pdf-pages";
     body.innerHTML = ""; body.appendChild(wrap);
     const ancho = Math.min(wrap.clientWidth - 32, 1000), dpr = window.devicePixelRatio || 1;
     for (let n = 1; n <= pdf.numPages; n++){
-      if ($("viewer").classList.contains("hidden")) return;
+      if (turno !== apertura) return;
       const page = await pdf.getPage(n);
       const vp = page.getViewport({ scale: ancho / page.getViewport({ scale: 1 }).width });
       const c = document.createElement("canvas");
@@ -1076,10 +1080,11 @@ async function renderPdf(src){
       await page.render({ canvasContext: c.getContext("2d"), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
     }
   } catch (err) {
+    if (turno !== apertura) return;
     body.innerHTML = `<div class="placeholder">Could not open the PDF.<br><small>${esc(err.message)}</small></div>`;
   }
 }
-const closeViewer = () => { $("viewer").classList.add("hidden"); $("viewerBody").innerHTML = ""; };
+const closeViewer = () => { apertura++; $("viewer").classList.add("hidden"); $("viewerBody").innerHTML = ""; };
 $("viewerClose").onclick = closeViewer;
 $("viewer").addEventListener("click", e => { if (e.target.id === "viewer") closeViewer(); });
 
