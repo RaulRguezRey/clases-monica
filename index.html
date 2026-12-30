@@ -889,6 +889,14 @@ async function borrarArchivos(paths){
 }
 // Archivos que tenía un recurso antes de cambiarle el tipo o el archivo
 async function borrarAnteriores(r){ const paths = r.oldPaths || []; r.oldPaths = null; await borrarArchivos(paths); }
+// Al cancelar tras un guardado fallido: borra lo que se subió, salvo lo que la base de datos use o si no se le puede preguntar
+async function borrarSinUsar(paths){
+  if (!paths.length) return;
+  let filas;
+  try { filas = await q(sb.from("recursos").select("storage_path").in("storage_path", paths)); }
+  catch (e) { if (e === CADUCADA) throw e; console.warn("Archivos sin comprobar:", paths, e); return; }
+  await borrarArchivos(paths.filter(p => !filas.some(f => f.storage_path === p)));
+}
 
 // Mientras se guarda no se puede tocar ni el editor ni el calendario
 function bloquearEditor(d, si){ d.guardando = si; $("clasesView").inert = si; }
@@ -923,6 +931,7 @@ async function guardarClase(){
       if (vacio(r)) { await borrarAnteriores(r); continue; }
       if (r.file){
         const path = `${id}/${Date.now()}-${r.file.name.replace(/[^\w.-]+/g, "_")}`;
+        d.subidos.push(path);
         await q(sb.storage.from(BUCKET).upload(path, r.file));
         r.storage_path = path; r.file = null;
       }
@@ -978,11 +987,11 @@ $("mainPanel").addEventListener("click", run(async e => {
   const id = Number(b.dataset.id);
   switch (b.dataset.action){
     case "new":
-      state.editing = { id: null, alumno_id: null, fecha: state.selected, hora: null, titulo: "", tema: "", recursos: [nuevoRecurso()], borrados: [] };
+      state.editing = { id: null, alumno_id: null, fecha: state.selected, hora: null, titulo: "", tema: "", recursos: [nuevoRecurso()], borrados: [], subidos: [] };
       return renderEditor();
     case "edit": {
       const c = claseDe(id);
-      state.editing = { ...c, recursos: c.recursos.map(r => ({ ...r, file: null, fileName: nombreArchivo(r.storage_path) })), borrados: [] };
+      state.editing = { ...c, recursos: c.recursos.map(r => ({ ...r, file: null, fileName: nombreArchivo(r.storage_path) })), borrados: [], subidos: [] };
       return renderEditor();
     }
     case "del":
@@ -1002,7 +1011,8 @@ $("mainPanel").addEventListener("click", run(async e => {
       if (d?.aMedias || cargando) await loadMonth(); // tras un guardado fallido, parte puede estar ya guardada
       if (d?.guardando) return;
       if (state.editing === d) state.editing = null;
-      return refrescar();
+      refrescar();
+      return borrarSinUsar(d?.subidos.splice(0) || []);
     }
     case "save": return guardarClase();
   }
