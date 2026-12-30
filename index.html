@@ -735,28 +735,35 @@ function renderAlumno(){
 /* ===== Vista Mónica: pauta de la clase ===== */
 const borradores = new Map(); // clase → pauta escrita que aún no se ha guardado
 const noGuardadas = new Set();  // las que además han fallado al guardarse
+const generando = new Set();    // las que se están generando desde esta página
+const textoGenerar = c => c.recursos.some(r => r.tipo === "leccion") ? "Regenerate now" : "Generate now";
 function estadoPauta(c){
   const p = pautaDe(c);
   if (noGuardadas.has(c.id)) return ["Not saved. To try again, tap the text and then outside it", "err"];
+  if (generando.has(c.id)) return ["Generating…", ""];
   if (borradores.has(c.id)) return ["Not saved yet", ""];
   if (p.estado === "generando") return ["Generating…", ""];
   if (p.estado === "error") return ["Error: " + (p.error || "generation failed"), "err"];
   if (p.estado === "generada") return ["Lesson generated ✓", "ok"];
+  if (madridAhora() >= `${c.fecha} 14:00`) // la generación automática de ese día ya ha pasado
+    return [p.texto ? `It's past 14:00: press ${textoGenerar(c)} to create the lesson` : `Write the lesson plan and press ${textoGenerar(c)}`, ""];
   return p.texto ? [`Will be generated on ${fechaCorta(c.fecha)} at 14:00`, ""] : ["Write the lesson plan to generate the class automatically at 14:00", ""];
 }
+const GENERANDO = "Generating… (about 1 min)";
 function planBox(c){
   const [st, cls] = estadoPauta(c);
-  const tiene = c.recursos.some(r => r.tipo === "leccion");
+  const enCurso = generando.has(c.id);
   return `<div class="plan" data-cid="${c.id}">
     <textarea class="inp" data-plan placeholder="Lesson plan, e.g. Past participle + extra speaking">${esc(borradores.get(c.id) ?? pautaDe(c).texto)}</textarea>
     <div class="plan-bar"><span class="plan-status ${cls}">${esc(st)}</span>
-      <button class="btn btn-ghost" data-gen>${tiene ? "Regenerate now" : "Generate now"}</button></div>
+      <button class="btn btn-ghost" data-gen ${enCurso ? "disabled" : ""}>${enCurso ? GENERANDO : textoGenerar(c)}</button></div>
   </div>`;
 }
 function actualizarPauta(cid){
   const box = document.querySelector(`.plan[data-cid="${cid}"]`), c = claseDe(cid); if (!box || !c) return;
   const [st, cls] = estadoPauta(c);
   const s = box.querySelector(".plan-status"); s.textContent = st; s.className = "plan-status " + cls;
+  const b = box.querySelector("[data-gen]"); b.disabled = generando.has(cid); b.textContent = b.disabled ? GENERANDO : textoGenerar(c);
 }
 async function guardarPauta(cid, texto){
   const nueva = { clase_id: cid, texto, estado: "pendiente", error: null };
@@ -770,18 +777,15 @@ async function generarAhora(btn){
   const box = btn.closest(".plan"), cid = Number(box.dataset.cid);
   const texto = box.querySelector("[data-plan]").value.trim();
   if (!texto) return toast("Write the lesson plan first");
-  const st = box.querySelector(".plan-status");
-  st.textContent = "Generating…";
+  generando.add(cid); actualizarPauta(cid);
   try {
-    await ocupado(btn, "Generating… (about 1 min)", async () => {
-      await guardarPauta(cid, texto);
-      const s = sesion;
-      const { error } = await sb.functions.invoke("generar-clase", { body: { clase_id: cid } });
-      if (s !== sesion) return;
-      if (error) { let msg = error.message; try { msg = (await error.context.json()).error || msg; } catch {} toast(msg); }
-      if (await loadMonth()) refrescar();
-    });
-  } finally { actualizarPauta(cid); }
+    await guardarPauta(cid, texto);
+    const s = sesion;
+    const { error } = await sb.functions.invoke("generar-clase", { body: { clase_id: cid } });
+    if (s !== sesion) return;
+    if (error) { let msg = error.message; try { msg = (await error.context.json()).error || msg; } catch {} toast(msg); }
+    if (await loadMonth()) refrescar();
+  } finally { generando.delete(cid); actualizarPauta(cid); }
 }
 
 /* ===== Vista Mónica: clases del día ===== */
