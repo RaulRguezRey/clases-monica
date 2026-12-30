@@ -486,6 +486,8 @@ const pautaDe = c => (Array.isArray(c.pautas) ? c.pautas[0] : c.pautas) || {};
 const alumnoDe = id => state.alumnos.find(a => a.id === id);
 const claseDe = id => state.clases.find(c => c.id === id);
 const recursoDe = id => state.clases.flatMap(c => c.recursos).find(r => r.id === Number(id));
+// Dirección que se abre: a "www.bbc.co.uk" le pone https://. Un esquema que no esté aquí (javascript:) también lo recibe y así no se ejecuta
+const enlace = url => { const u = (url || "").trim(); return !u || /^(https?:|mailto:|tel:|\/)/i.test(u) ? u : "https://" + u; };
 
 // Supabase devuelve { data, error }: esto lanza el error para capturarlo en un sitio
 // "sesion" cambia al entrar y al salir: lo que se pidió en otra sesión se corta aquí y run() lo ignora
@@ -725,8 +727,8 @@ function renderAlumno(){
       const t = TIPOS[r.tipo];
       const inner = `<span class="res-icon">${t.icon}</span>
         <span><div class="res-name">${esc(r.nombre)}</div><div class="res-type">${t.label}</div></span>`;
-      return r.tipo === "enlace" && r.url
-        ? `<a class="res" style="--c:${t.color}" href="${esc(r.url)}" target="_blank" rel="noopener">${inner}</a>`
+      return r.tipo === "enlace" && enlace(r.url)
+        ? `<a class="res" style="--c:${t.color}" href="${esc(enlace(r.url))}" target="_blank" rel="noopener">${inner}</a>`
         : `<button class="res" style="--c:${t.color}" data-rid="${r.id}">${inner}</button>`;
     }).join("")}</div></div>`;
   }).join("");
@@ -1171,7 +1173,7 @@ async function openResource(r){
   const n = ++apertura;
   $("viewerTitle").textContent = r.nombre;
   const body = $("viewerBody");
-  let url = r.url;
+  let url = enlace(r.url);
   if (TIPOS[r.tipo].archivo){
     if (!r.storage_path) url = null;
     else url = (await q(sb.storage.from(BUCKET).createSignedUrl(r.storage_path, 3600))).signedUrl; // enlace temporal (1 h)
