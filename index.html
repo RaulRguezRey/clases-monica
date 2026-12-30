@@ -487,9 +487,12 @@ const claseDe = id => state.clases.find(c => c.id === id);
 const recursoDe = id => state.clases.flatMap(c => c.recursos).find(r => r.id === Number(id));
 
 // Supabase devuelve { data, error }: esto lanza el error para capturarlo en un sitio
-async function q(p){ const { data, error } = await p; if (error) throw error; return data; }
+// "sesion" cambia al entrar y al salir: lo que se pidió en otra sesión se corta aquí y run() lo ignora
+let sesion = 0;
+const CADUCADA = new Error("Session changed");
+async function q(p){ const s = sesion; const { data, error } = await p; if (s !== sesion) throw CADUCADA; if (error) throw error; return data; }
 function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(t._t); t._t = setTimeout(() => t.classList.add("hidden"), 4000); }
-const run = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || "Something went wrong"); } };
+const run = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e === CADUCADA) return; console.error(e); toast(e.message || "Something went wrong"); } };
 
 /* ===== Acceso ===== */
 async function login(){
@@ -507,9 +510,11 @@ $("passInput").addEventListener("keydown", e => { if (e.key === "Enter") run(log
 $("userInput").addEventListener("keydown", e => { if (e.key === "Enter") $("passInput").focus(); });
 
 async function start(){
+  const s = ++sesion;
   const { data: { user } } = await sb.auth.getUser();
-  if (!user) return;
+  if (!user || s !== sesion) return;
   const { data: perfil } = await sb.from("perfiles").select("*").eq("id", user.id).maybeSingle();
+  if (s !== sesion) return;
   if (!perfil) { await sb.auth.signOut(); $("loginError").textContent = "This user has no profile yet"; return; }
   state.perfil = perfil;
   state.alumnos = esAdmin() ? await q(sb.from("perfiles").select("*").eq("rol", "alumno").order("nombre")) : [perfil];
@@ -529,9 +534,18 @@ async function start(){
   $("login").classList.add("hidden"); $("app").classList.remove("hidden");
   render();
 }
+// Al salir no queda nada del usuario anterior, ni en memoria ni en pantalla
+function limpiarSesion(){
+  sesion++;
+  Object.assign(state, { perfil: null, alumnos: [], clases: [], horarios: [], festivos: [], selected: null, tab: "clases", editing: null, filtroVerbos: "" });
+  closeViewer(); closeDeck(); deck.lesson = null;
+  $("viewerOpen").removeAttribute("href");
+  ["userName", "calGrid", "legend", "mainPanel", "otherPanel", "viewerTitle", "deckTitle", "deckStage", "deckDots", "spkText", "toast"].forEach(id => $(id).innerHTML = "");
+  $("toast").classList.add("hidden");
+}
 $("logoutBtn").onclick = run(async () => {
   await sb.auth.signOut();
-  state.perfil = null;
+  limpiarSesion();
   document.body.classList.remove("theme-kids");
   $("app").classList.add("hidden"); $("login").classList.remove("hidden");
   $("passInput").value = ""; $("loginError").textContent = "";
@@ -543,11 +557,17 @@ function rangoVisible(){
   const offset = (first.getDay() + 6) % 7;
   return [iso(new Date(state.year, state.month, 1 - offset)), iso(new Date(state.year, state.month, 42 - offset))];
 }
+// Devuelve false si mientras tanto se ha pedido otra carga: su respuesta es la que vale
+let carga = 0;
 async function loadMonth(){
+  const n = ++carga;
   const [desde, hasta] = rangoVisible();
   // RLS ya filtra: cada alumno solo recibe sus clases
-  state.clases = await q(sb.from("clases").select(esAdmin() ? "*, recursos(*), pautas(*)" : "*, recursos(*)").gte("fecha", desde).lte("fecha", hasta).order("fecha").order("hora"));
-  state.clases.forEach(c => c.recursos.sort((a, b) => a.orden - b.orden || a.id - b.id));
+  const clases = await q(sb.from("clases").select(esAdmin() ? "*, recursos(*), pautas(*)" : "*, recursos(*)").gte("fecha", desde).lte("fecha", hasta).order("fecha").order("hora"));
+  if (n !== carga) return false;
+  clases.forEach(c => c.recursos.sort((a, b) => a.orden - b.orden || a.id - b.id));
+  state.clases = clases;
+  return true;
 }
 async function loadSchedule(){
   [state.horarios, state.festivos] = await Promise.all([
@@ -561,7 +581,7 @@ $("adminTabs").addEventListener("click", run(async e => {
   state.tab = b.dataset.tab;
   if (state.tab === "horarios") await loadSchedule();
   if (state.tab === "verbos" && !state.verbos) state.verbos = await q(sb.from("verbos_irregulares").select("*").order("orden"));
-  if (state.tab === "clases") await loadMonth();
+  if (state.tab === "clases" && !(await loadMonth())) return;
   render();
 }));
 
@@ -571,7 +591,7 @@ const cambiarMes = delta => run(async () => {
   state.month += delta;
   if (state.month < 0) { state.month = 11; state.year--; }
   if (state.month > 11) { state.month = 0; state.year++; }
-  await loadMonth(); render();
+  if (await loadMonth()) render();
 });
 $("prevMonth").onclick = cambiarMes(-1);
 $("nextMonth").onclick = cambiarMes(1);
@@ -606,8 +626,9 @@ $("calGrid").addEventListener("click", run(async e => {
   const mesAntes = state.month;
   state.selected = b.dataset.date;
   goToMonth(state.selected);
-  if (state.month !== mesAntes) await loadMonth();
+  const vigente = state.month === mesAntes || await loadMonth();
   if (state.editing) { state.editing.fecha = state.selected; renderCal(); const inp = document.querySelector('[data-f="fecha"]'); if (inp) inp.value = state.selected; return; }
+  if (!vigente) return;
   render();
   if (window.innerWidth <= 960) $("mainPanel").scrollIntoView({ behavior: "smooth" });
 }));
@@ -678,9 +699,11 @@ async function generarAhora(btn){
   btn.disabled = true; btn.textContent = "Generating… (about 1 min)";
   box.querySelector(".plan-status").textContent = "Generating…";
   await guardarPauta(cid, texto);
+  const s = sesion;
   const { error } = await sb.functions.invoke("generar-clase", { body: { clase_id: cid } });
+  if (s !== sesion) return;
   if (error) { let msg = error.message; try { msg = (await error.context.json()).error || msg; } catch {} toast(msg); }
-  await loadMonth(); render();
+  if (await loadMonth()) render();
 }
 
 /* ===== Vista Mónica: clases del día ===== */
@@ -759,7 +782,7 @@ function renderEditor(msg = ""){
 async function borrarArchivos(paths){
   if (!paths.length) return;
   try { await q(sb.storage.from(BUCKET).remove(paths)); }
-  catch (e) { console.warn("Archivos sin borrar:", paths, e); }
+  catch (e) { if (e === CADUCADA) throw e; console.warn("Archivos sin borrar:", paths, e); }
 }
 
 async function guardarClase(){
@@ -800,8 +823,9 @@ async function guardarClase(){
       if (r.oldPaths) { const paths = r.oldPaths; r.oldPaths = null; await borrarArchivos(paths); }
     }
     state.editing = null; state.selected = d.fecha; goToMonth(d.fecha);
-    await loadMonth(); render();
+    if (await loadMonth()) render();
   } catch (err) {
+    if (err === CADUCADA) throw err;
     renderEditor(err.code === "23505" ? "This student already has a class on that date" : err.message);
   }
 }
@@ -811,7 +835,7 @@ async function borrarClase(id){
   const paths = c.recursos.map(r => r.storage_path).filter(Boolean);
   await q(sb.from("clases").delete().eq("id", id)); // los recursos se borran en cascada
   await borrarArchivos(paths);
-  await loadMonth(); render();
+  if (await loadMonth()) render();
 }
 
 /* Eventos del panel principal */
@@ -860,7 +884,7 @@ function onEditorInput(e){
     d[el.dataset.f] = el.value || null;
     if (el.dataset.f === "fecha" && el.value && e.type === "change"){
       const mesAntes = state.month; state.selected = el.value; goToMonth(el.value);
-      if (state.month !== mesAntes) run(async () => { await loadMonth(); renderCal(); })(); else renderCal();
+      if (state.month !== mesAntes) run(async () => { if (await loadMonth()) renderCal(); })(); else renderCal();
     }
     return;
   }
