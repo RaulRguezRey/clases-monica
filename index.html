@@ -888,7 +888,7 @@ function bloquearEditor(d, si){ d.guardando = si; $("clasesView").inert = si; }
 
 async function guardarClase(){
   const d = state.editing;
-  if (!d.alumno_id || !d.fecha || !d.titulo.trim()) return renderEditor("Student, date and title are required");
+  if (!d.alumno_id || !d.fecha || !d.titulo?.trim()) return renderEditor("Student, date and title are required");
   bloquearEditor(d, true);
   $("saveBtn").disabled = true; $("saveBtn").textContent = "Saving…";
   let guardada;
