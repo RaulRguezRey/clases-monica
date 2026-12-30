@@ -606,8 +606,10 @@ async function loadMonth(){
   const n = ++carga; cargando = true;
   const [desde, hasta] = rangoVisible();
   // RLS ya filtra: cada alumno solo recibe sus clases
+  const pedir = (a, b) => q(sb.from("clases").select(esAdmin() ? "*, recursos(*), pautas(*)" : "*, recursos(*)").gte("fecha", a).lte("fecha", b).order("fecha").order("hora"));
+  const dia = state.selected, fuera = dia < desde || dia > hasta; // el panel sigue mostrando ese día aunque el calendario esté en otro mes
   let clases;
-  try { clases = await q(sb.from("clases").select(esAdmin() ? "*, recursos(*), pautas(*)" : "*, recursos(*)").gte("fecha", desde).lte("fecha", hasta).order("fecha").order("hora")); }
+  try { clases = (await Promise.all([pedir(desde, hasta), fuera ? pedir(dia, dia) : []])).flat(); }
   catch (e) {
     if (e === CADUCADA) throw e;
     if (n !== carga) return false;
