@@ -888,14 +888,23 @@ async function borrarArchivos(paths){
   catch (e) { if (e === CADUCADA) throw e; console.warn("Archivos sin borrar:", paths, e); }
 }
 // Archivos que tenía un recurso antes de cambiarle el tipo o el archivo
-async function borrarAnteriores(r){ const paths = r.oldPaths || []; r.oldPaths = null; await borrarArchivos(paths); }
-// Al cancelar tras un guardado fallido: borra lo que se subió, salvo lo que la base de datos use o si no se le puede preguntar
+async function borrarAnteriores(r){ const paths = r.oldPaths || []; r.oldPaths = null; await borrarSinUsar(paths); }
+// Borra solo los archivos que ninguna fila use; si no se puede preguntar a la base de datos, no borra nada
 async function borrarSinUsar(paths){
   if (!paths.length) return;
   let filas;
   try { filas = await q(sb.from("recursos").select("storage_path").in("storage_path", paths)); }
   catch (e) { if (e === CADUCADA) throw e; console.warn("Archivos sin comprobar:", paths, e); return; }
   await borrarArchivos(paths.filter(p => !filas.some(f => f.storage_path === p)));
+}
+
+// Un recurso cuya fila se envió sin recibir respuesta puede estar ya guardado: se busca su id para no crearlo otra vez
+async function buscarEnviados(d){
+  const todos = [...d.borrados, ...d.recursos], sinId = todos.filter(r => !r.id && r.enviada);
+  if (!sinId.length) return;
+  const campos = ["seccion", "tipo", "orden", "nombre", "url", "storage_path"];
+  const filas = await q(sb.from("recursos").select(["id", ...campos].join()).eq("clase_id", d.id));
+  for (const r of sinId) r.id = filas.find(f => !todos.some(o => o.id === f.id) && campos.every(k => f[k] === r.enviada[k]))?.id;
 }
 
 // Mientras se guarda no se puede tocar ni el editor ni el calendario
@@ -907,7 +916,7 @@ const vacio = r => r.tipo !== "leccion" && !r.nombre.trim() && !r.url?.trim() &&
 async function guardarClase(){
   const d = state.editing;
   if (!d.alumno_id || !d.fecha || !d.titulo?.trim()) return renderEditor("Student, date and title are required");
-  if (d.recursos.some(r => r.id && vacio(r))) return renderEditor("One of the saved resources is now empty. Fill it in, or remove it with ✕");
+  if (d.recursos.some(r => (r.id || r.enviada) && vacio(r))) return renderEditor("One of the saved resources is now empty. Fill it in, or remove it with ✕");
   bloquearEditor(d, true);
   $("saveBtn").disabled = true; $("saveBtn").textContent = "Saving…";
   let guardada;
@@ -917,13 +926,14 @@ async function guardarClase(){
     if (id) await q(sb.from("clases").update(campos).eq("id", id));
     else { id = (await q(sb.from("clases").insert(campos).select("id").single())).id; d.id = id; }
 
+    await buscarEnviados(d);
     // Recursos quitados: borrar fila y archivo
     if (d.borrados.length){
       const ids = d.borrados.map(r => r.id).filter(Boolean);
       if (ids.length) await q(sb.from("recursos").delete().in("id", ids));
       const paths = d.borrados.flatMap(r => [r.storage_path, ...(r.oldPaths || [])]).filter(Boolean);
       d.borrados = [];
-      await borrarArchivos(paths);
+      await borrarSinUsar(paths);
     }
     // Recursos nuevos o modificados
     for (const [i, r] of d.recursos.entries()){
@@ -943,7 +953,7 @@ async function guardarClase(){
         contenido: r.tipo === "leccion" ? r.contenido : null
       };
       if (r.id) await q(sb.from("recursos").update(fila).eq("id", r.id));
-      else r.id = (await q(sb.from("recursos").insert(fila).select("id").single())).id;
+      else { r.enviada = fila; r.id = (await q(sb.from("recursos").insert(fila).select("id").single())).id; }
       Object.assign(r, fila);
       await borrarAnteriores(r);
     }
@@ -974,7 +984,7 @@ async function borrarClase(id){
   const c = claseDe(id);
   const paths = c.recursos.map(r => r.storage_path).filter(Boolean);
   await q(sb.from("clases").delete().eq("id", id)); // los recursos se borran en cascada
-  await borrarArchivos(paths);
+  await borrarSinUsar(paths);
   if (await loadMonth()) refrescar();
 }
 
@@ -1003,7 +1013,7 @@ $("mainPanel").addEventListener("click", run(async e => {
     case "del-res": {
       if (clicSeguido) return;
       const [r] = state.editing.recursos.splice(Number(b.closest(".res-row").dataset.i), 1);
-      if (r.id || r.storage_path || r.oldPaths) state.editing.borrados.push(r); // sin id: se subió el archivo, pero falló su fila
+      if (r.id || r.enviada || r.storage_path || r.oldPaths) state.editing.borrados.push(r); // sin id: se subió el archivo, pero falló su fila
       return renderEditor();
     }
     case "cancel": {
