@@ -57,7 +57,7 @@
   .cal-head h2{margin:0;font-size:19px}
   .icon-btn{width:44px;height:44px;flex:none;border-radius:12px;display:grid;place-items:center;font-size:20px}
   .icon-btn:hover{background:var(--bg)}
-  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px 1px}
   .dow{text-align:center;font-size:12px;font-weight:700;color:var(--muted);padding:4px 0 8px}
   .day{aspect-ratio:1;min-height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:600;position:relative}
   .day:hover{background:var(--bg)}
@@ -259,6 +259,7 @@
   }
   @media (max-width:600px){
     header,.layout,.single{padding-left:16px;padding-right:16px}
+    .cal{padding-left:12px;padding-right:12px}
     .class-title{font-size:24px}
     .viewer{padding:0}
     .viewer-box{height:100%;border-radius:0}
