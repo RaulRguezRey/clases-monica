@@ -802,6 +802,7 @@ async function guardarClase(){
   if (!d.alumno_id || !d.fecha || !d.titulo.trim()) return renderEditor("Student, date and title are required");
   bloquearEditor(d, true);
   $("saveBtn").disabled = true; $("saveBtn").textContent = "Saving…";
+  let guardada;
   try {
     const campos = { alumno_id: d.alumno_id, fecha: d.fecha, hora: d.hora || null, titulo: d.titulo.trim(), tema: (d.tema || "").trim() || null };
     let id = d.id;
@@ -833,18 +834,29 @@ async function guardarClase(){
       };
       if (r.id) await q(sb.from("recursos").update(fila).eq("id", r.id));
       else r.id = (await q(sb.from("recursos").insert(fila).select("id").single())).id;
+      Object.assign(r, fila);
       if (r.oldPaths) { const paths = r.oldPaths; r.oldPaths = null; await borrarArchivos(paths); }
     }
-    bloquearEditor(d, false);
-    state.editing = null; state.selected = d.fecha; goToMonth(d.fecha);
-    if (await loadMonth()) render();
+    guardada = { ...d, ...campos, id, guardando: false, recursos: d.recursos.filter(r => r.id) };
   } catch (err) {
     if (err === CADUCADA) throw err;
     bloquearEditor(d, false);
     const msg = err.code === "23505" ? "This student already has a class on that date" : err.message;
     renderEditor(msg);
     if (state.tab !== "clases") toast(msg);
+    return;
   }
+  state.selected = d.fecha; goToMonth(d.fecha);
+  try { await loadMonth(); }
+  catch (err) {
+    if (err === CADUCADA) throw err;
+    // Ya está guardado: sin la recarga, se muestra lo que se acaba de enviar
+    console.error(err);
+    state.clases = [...state.clases.filter(c => c.id !== guardada.id), guardada];
+    toast("Class saved, but the calendar could not be refreshed");
+  }
+  bloquearEditor(d, false);
+  state.editing = null; render();
 }
 
 async function borrarClase(id){
