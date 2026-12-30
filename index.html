@@ -755,6 +755,13 @@ function renderEditor(msg = ""){
     </div>`;
 }
 
+// Se llama cuando la base de datos ya no apunta a esos archivos: si falla, solo sobran en el almacenamiento
+async function borrarArchivos(paths){
+  if (!paths.length) return;
+  try { await q(sb.storage.from(BUCKET).remove(paths)); }
+  catch (e) { console.warn("Archivos sin borrar:", paths, e); }
+}
+
 async function guardarClase(){
   const d = state.editing;
   if (!d.alumno_id || !d.fecha || !d.titulo.trim()) return renderEditor("Student, date and title are required");
@@ -767,9 +774,10 @@ async function guardarClase(){
 
     // Recursos quitados: borrar fila y archivo
     if (d.borrados.length){
-      const paths = d.borrados.map(r => r.storage_path).filter(Boolean);
-      if (paths.length) await q(sb.storage.from(BUCKET).remove(paths));
       await q(sb.from("recursos").delete().in("id", d.borrados.map(r => r.id)));
+      const paths = d.borrados.map(r => r.storage_path).filter(Boolean);
+      d.borrados = [];
+      await borrarArchivos(paths);
     }
     // Recursos nuevos o modificados
     for (const [i, r] of d.recursos.entries()){
@@ -780,7 +788,6 @@ async function guardarClase(){
         await q(sb.storage.from(BUCKET).upload(path, r.file));
         r.storage_path = path; r.file = null;
       }
-      if (r.oldPath && r.oldPath !== r.storage_path) { await q(sb.storage.from(BUCKET).remove([r.oldPath])); r.oldPath = null; }
       const fila = {
         clase_id: id, seccion: r.seccion, tipo: r.tipo, orden: i,
         nombre: r.nombre.trim() || r.fileName || t.label,
@@ -790,6 +797,7 @@ async function guardarClase(){
       };
       if (r.id) await q(sb.from("recursos").update(fila).eq("id", r.id));
       else r.id = (await q(sb.from("recursos").insert(fila).select("id").single())).id;
+      if (r.oldPaths) { const paths = r.oldPaths; r.oldPaths = null; await borrarArchivos(paths); }
     }
     state.editing = null; state.selected = d.fecha; goToMonth(d.fecha);
     await loadMonth(); render();
@@ -801,8 +809,8 @@ async function guardarClase(){
 async function borrarClase(id){
   const c = claseDe(id);
   const paths = c.recursos.map(r => r.storage_path).filter(Boolean);
-  if (paths.length) await q(sb.storage.from(BUCKET).remove(paths));
   await q(sb.from("clases").delete().eq("id", id)); // los recursos se borran en cascada
+  await borrarArchivos(paths);
   await loadMonth(); render();
 }
 
@@ -858,7 +866,7 @@ function onEditorInput(e){
   }
   const key = el.dataset.r; if (!key) return;
   const r = d.recursos[Number(el.closest(".res-row").dataset.i)];
-  const apartarArchivo = () => { if (r.storage_path) { r.oldPath = r.storage_path; r.storage_path = null; } };
+  const apartarArchivo = () => { if (r.storage_path) { (r.oldPaths ||= []).push(r.storage_path); r.storage_path = null; } };
   if (key === "tipo"){
     if (e.type !== "change") return;
     apartarArchivo();
