@@ -946,7 +946,7 @@ async function guardarClase(){
     toast("Class saved, but the calendar could not be refreshed");
   }
   bloquearEditor(d, false);
-  state.editing = null; render();
+  state.editing = null; refrescar();
 }
 
 async function borrarClase(id){
@@ -990,7 +990,7 @@ $("mainPanel").addEventListener("click", run(async e => {
       if (d?.aMedias || cargando) await loadMonth(); // tras un guardado fallido, parte puede estar ya guardada
       if (d?.guardando) return;
       if (state.editing === d) state.editing = null;
-      return render();
+      return refrescar();
     }
     case "save": return guardarClase();
   }
@@ -1125,10 +1125,12 @@ $("otherPanel").addEventListener("click", run(async e => {
         await loadSchedule();
         return creadas;
       });
-      return renderSchedule(`Done: ${n} classes created.`, festivoEscrito());
+      const msg = `Done: ${n} classes created.`;
+      return state.tab === "horarios" ? renderSchedule(msg, festivoEscrito()) : toast(msg);
     }
   }
-  await loadSchedule(); renderSchedule("", festivoEscrito());
+  await loadSchedule();
+  if (state.tab === "horarios") renderSchedule("", festivoEscrito()); // se puede haber cambiado de pestaña
 }));
 $("otherPanel").addEventListener("change", run(async e => {
   const el = e.target;
