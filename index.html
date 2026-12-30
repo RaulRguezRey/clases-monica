@@ -551,7 +551,7 @@ function limpiarSesion(){
   sesion++;
   Object.assign(state, { perfil: null, alumnos: [], clases: [], horarios: [], festivos: [], selected: null, tab: "clases", editing: null, filtroVerbos: "" });
   closeViewer(); closeDeck(); deck.lesson = null;
-  $("clasesView").inert = false;
+  $("clasesView").inert = false; pintado = {};
   $("viewerOpen").removeAttribute("href");
   ["userName", "calGrid", "legend", "mainPanel", "otherPanel", "viewerTitle", "deckTitle", "deckStage", "deckDots", "spkText", "toast"].forEach(id => $(id).innerHTML = "");
   $("toast").classList.add("hidden");
@@ -570,14 +570,23 @@ function rangoVisible(){
   const offset = (first.getDay() + 6) % 7;
   return [iso(new Date(state.year, state.month, 1 - offset)), iso(new Date(state.year, state.month, 42 - offset))];
 }
-// Devuelve false si mientras tanto se ha pedido otra carga: su respuesta es la que vale
-let carga = 0;
+// Devuelve false si mientras tanto se ha pedido otra carga: su respuesta es la que vale.
+// Si falla, mes y día vuelven a ser los que hay en pantalla (los apunta renderCal)
+let carga = 0, cargando = false, pintado = {};
 async function loadMonth(){
-  const n = ++carga;
+  const n = ++carga; cargando = true;
   const [desde, hasta] = rangoVisible();
   // RLS ya filtra: cada alumno solo recibe sus clases
-  const clases = await q(sb.from("clases").select(esAdmin() ? "*, recursos(*), pautas(*)" : "*, recursos(*)").gte("fecha", desde).lte("fecha", hasta).order("fecha").order("hora"));
+  let clases;
+  try { clases = await q(sb.from("clases").select(esAdmin() ? "*, recursos(*), pautas(*)" : "*, recursos(*)").gte("fecha", desde).lte("fecha", hasta).order("fecha").order("hora")); }
+  catch (e) {
+    if (e === CADUCADA) throw e;
+    if (n !== carga) return false;
+    cargando = false; Object.assign(state, pintado);
+    throw e;
+  }
   if (n !== carga) return false;
+  cargando = false;
   clases.forEach(c => c.recursos.sort((a, b) => a.orden - b.orden || a.id - b.id));
   state.clases = clases;
   return true;
@@ -589,12 +598,15 @@ async function loadSchedule(){
   ]);
 }
 
+let cambioPestana = 0; // la pestaña cambia cuando sus datos han llegado, y solo si es la última pulsada
 $("adminTabs").addEventListener("click", run(async e => {
   const b = e.target.closest("[data-tab]"); if (!b) return;
-  state.tab = b.dataset.tab;
-  if (state.tab === "horarios") await loadSchedule();
-  if (state.tab === "verbos" && !state.verbos) state.verbos = await q(sb.from("verbos_irregulares").select("*").order("orden"));
-  if (state.tab === "clases" && !(await loadMonth())) return;
+  const n = ++cambioPestana, tab = b.dataset.tab;
+  if (tab === "horarios") await loadSchedule();
+  if (tab === "verbos" && !state.verbos) state.verbos = await q(sb.from("verbos_irregulares").select("*").order("orden"));
+  if (tab === "clases") await loadMonth();
+  if (n !== cambioPestana) return;
+  state.tab = tab;
   render();
 }));
 
@@ -610,6 +622,8 @@ $("prevMonth").onclick = cambiarMes(-1);
 $("nextMonth").onclick = cambiarMes(1);
 
 function renderCal(){
+  if (cargando) return; // lo pinta quien espera la carga, cuando llegue
+  pintado = { year: state.year, month: state.month, selected: state.selected };
   const first = new Date(state.year, state.month, 1);
   $("monthLabel").textContent = first.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   const admin = esAdmin();
@@ -639,7 +653,7 @@ $("calGrid").addEventListener("click", run(async e => {
   const mesAntes = state.month;
   state.selected = b.dataset.date;
   goToMonth(state.selected);
-  const vigente = state.month === mesAntes || await loadMonth();
+  const vigente = (state.month === mesAntes && !cargando) || await loadMonth();
   if (state.editing?.guardando) return renderCal();
   if (state.editing) { state.editing.fecha = state.selected; renderCal(); const inp = document.querySelector('[data-f="fecha"]'); if (inp) inp.value = state.selected; return; }
   if (!vigente) return;
@@ -907,7 +921,7 @@ $("mainPanel").addEventListener("click", run(async e => {
     }
     case "cancel": {
       const d = state.editing;
-      if (d?.aMedias) await loadMonth(); // tras un guardado fallido, parte puede estar ya guardada
+      if (d?.aMedias || cargando) await loadMonth(); // tras un guardado fallido, parte puede estar ya guardada
       if (d?.guardando) return;
       if (state.editing === d) state.editing = null;
       return render();
