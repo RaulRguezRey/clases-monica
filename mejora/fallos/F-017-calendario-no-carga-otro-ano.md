@@ -1,7 +1,7 @@
 ---
 id: F-017
 titulo: 'Al cambiar solo el año de la fecha, el calendario no carga las clases y dice que no hay'
-estado: corregido
+estado: verificado
 gravedad: media
 fecha: 2026-12-30
 ---
@@ -23,3 +23,4 @@ Se cargan las clases del mes y año mostrados.
 ## Historial
 - 2026-12-30 revisor: abierto. Reproducido dos veces desde una carga limpia.
 - 2026-12-30 corrector: corregido. Causa: `onEditorInput()` solo recargaba si cambiaba el mes. Cambio: compara también el año. Comprobado con los pasos de la ficha (vuelven los puntos y la clase del día 30) y cambiando la fecha con el teclado, sin errores en la consola. El clic en un día del calendario hace una comparación parecida, pero los días que se ven nunca son del mismo mes de otro año.
+- 2026-12-30 revisor: verificado. Al volver a noviembre de 2026 y cancelar, salen los puntos y la clase de Leo.

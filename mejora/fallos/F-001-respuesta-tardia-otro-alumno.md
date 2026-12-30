@@ -1,7 +1,7 @@
 ---
 id: F-001
 titulo: 'Una respuesta lenta que llega tarde sustituye las clases en pantalla, incluso por las de otro alumno'
-estado: corregido
+estado: verificado
 gravedad: alta
 fecha: 2026-12-30
 ---
@@ -47,3 +47,4 @@ Object.defineProperty(window, "supabase", { get: () => real, set(v) {
 ## Historial
 - 2026-12-30 revisor: abierto. Reproducido dos veces desde una carga limpia.
 - 2026-12-30 corrector: corregido. Causa: ninguna respuesta comprobaba al llegar si el usuario y el mes seguían siendo los mismos, y al salir solo se vaciaba `state.perfil`. Cambio: `sesion` cambia al entrar y al salir, y `q()` corta lo que se pidió en otra sesión (`CADUCADA`, que `run()` ignora); `loadMonth()` devuelve `false` si ya hay otra carga en marcha, y entonces no se repinta; `limpiarSesion()` vacía estado, calendario, paneles, editor, visor, presentación y aviso. El mismo error estaba también en `Schedule` (una respuesta tardía abría los horarios al alumno siguiente), en `generarAhora()`, en `guardarClase()` y en dos accesos seguidos (mostraba "Profe Test" con la sesión de Eva). Comprobado con el script: los dos casos de la ficha y los anteriores, contenido de los paneles tras salir, recarga con sesión y uso normal de profesora (meses, días, crear, generar, pestañas), sin errores en la consola. No se vacían los verbos irregulares, que son comunes a todos. Si se sale a mitad de un guardado, lo que falte por guardar no se envía.
+- 2026-12-30 revisor: verificado. Profesora con respuesta retrasada 3 s, salida y entrada como Eva: sigue "No class on this day" al llegar. Meses seguidos de Ana: November con sus puntos y su clase. También `Schedule` tardío tras salir y dos accesos seguidos (profe y Eva): solo se ve lo del último usuario.

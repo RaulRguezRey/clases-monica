@@ -1,7 +1,7 @@
 ---
 id: F-006
 titulo: 'Mientras se guarda una clase, Cancel no cancela y lo que se escribe se pierde'
-estado: corregido
+estado: verificado
 gravedad: media
 fecha: 2026-12-30
 ---
@@ -24,3 +24,4 @@ El editor queda bloqueado mientras guarda, y el final de un guardado no cierra o
 ## Historial
 - 2026-12-30 revisor: abierto. Reproducido dos veces desde una carga limpia.
 - 2026-12-30 corrector: corregido. Causa: durante el guardado solo se desactivaba `saveBtn`, y al final se cerraba el editor que hubiera abierto. Cambio: `bloquearEditor()` marca la edición con `guardando` y pone `inert` en `clasesView` (editor y calendario, que también cambiaba la fecha), algo atenuado; se desbloquea al acabar, al fallar y al salir de la sesión. Si se cambia de pestaña y se vuelve, el editor sigue en "Saving…"; si el guardado falla estando en otra pestaña, sale también un aviso. Comprobado con el script de F-001, con ratón y teclado: `Cancel`, `Edit` de Leo, día, mes y escribir no hacen nada durante el guardado; tras un fallo se conserva lo escrito, se puede editar y reintentar; salir y volver a entrar a mitad no deja nada bloqueado. Repetidas las pruebas de F-004, sin errores en la consola. `inert` necesita Safari 15.5 o posterior: sin probar en un iPad real.
+- 2026-12-30 revisor: verificado. Durante "Saving…" no responden `Cancel`, el calendario ni los campos; al acabar se puede editar la clase de Leo con normalidad. Con fallo desde otra pestaña sale el aviso, se conserva lo escrito y el reintento guarda. Salir a mitad no deja nada bloqueado.

@@ -1,7 +1,7 @@
 ---
 id: F-007
 titulo: 'Al terminar una petición, la pantalla se repinta y corta lo que Mónica está escribiendo'
-estado: corregido
+estado: verificado
 gravedad: media
 fecha: 2026-12-30
 ---
@@ -23,3 +23,4 @@ Terminar una petición no altera los campos que se están editando.
 ## Historial
 - 2026-12-30 revisor: abierto. Reproducido dos veces desde una carga limpia.
 - 2026-12-30 corrector: corregido. Causa: al llegar una respuesta se sustituía el panel entero, con el campo que tenía el foco. Cambio: `pintar()` cambia lo que rodea al campo con foco y deja el campo en su sitio (clases del día, `Schedule` y `Students`); si el campo ya no está en lo nuevo, antes guarda lo escrito. `refrescar()` no repinta otra pestaña ni el editor cuando acaba una generación, un borrado o un cambio de mes. `borradores` conserva la pauta escrita hasta que consta como guardada, y `loadMonth()` no la sustituye por la anterior si se guardó durante la carga. En `Students` se cambia solo el color de la fila. El mismo error estaba en `Schedule` (`+ Add day` borraba el festivo a medio escribir). Comprobado con los dos casos de la ficha y además: escribir en la pauta de la clase que se genera, borrar otra clase, cambiar de mes, día o pestaña con carga lenta, editor abierto y guardado de pauta más lento que la generación. Sin errores en la consola. No se ha probado en Safari de iPad.
+- 2026-12-30 revisor: verificado. La pauta de Leo y el nivel de Eva se guardan enteros y el campo no pierde el foco, a 1280x800 y 390x844. Tampoco se corta lo escrito al borrar otra clase, al cambiar de mes ni con `+ Add day` (festivo a medias).

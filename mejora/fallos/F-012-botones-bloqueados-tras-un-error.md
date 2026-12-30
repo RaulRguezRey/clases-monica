@@ -1,7 +1,7 @@
 ---
 id: F-012
 titulo: 'Tras un error, los botones se quedan bloqueados en "Working…", "Generating…" o "Sure?"'
-estado: corregido
+estado: verificado
 gravedad: media
 fecha: 2026-12-30
 ---
@@ -23,3 +23,4 @@ Casos `regen` (951) y `del` (827), y `generarAhora()` (678-680): desactivan el b
 ## Historial
 - 2026-12-30 revisor: abierto. Reproducido dos veces desde una carga limpia.
 - 2026-12-30 corrector: corregido. Causa: los botones se desactivaban contando con que el repintado posterior los sustituyera, y con un error no hay repintado. Cambio: `ocupado()` desactiva el botón durante la petición y lo restaura siempre al acabar. Lo usan `regen`, `del` (vuelve a `Delete` y pide confirmar otra vez; mientras borra pone "Deleting…"), `generarAhora()` (que también restaura el texto de estado) y `loginBtn`, que tenía el mismo punto débil si la petición lanzaba un error. `saveBtn` ya quedó resuelto en F-006 y no hay más botones que se desactiven durante una petición. Comprobado con `fallo=rpc`, `fallo=functions`, `fallo=auth` y el script de F-001 (fallan la petición principal y también la recarga posterior) y reintentando después con éxito. Repetidas las pruebas de F-001 a F-004, F-006, F-009 y F-029; en la consola solo salen los fallos provocados. Si falla el guardado de la pauta, el estado vuelve al anterior ("Lesson generated ✓"): eso es F-013.
+- 2026-12-30 revisor: verificado. `Regenerate future classes`, `Regenerate now` (fallo de la pauta y de la función), `Delete` y `Log in` vuelven a su texto y quedan activos tras el error. Reintentar funciona en los tres primeros; en `Log in` se ha probado con contraseña incorrecta.

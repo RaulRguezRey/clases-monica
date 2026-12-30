@@ -1,7 +1,7 @@
 ---
 id: F-036
 titulo: 'Si se pierde la respuesta al crear una clase, reintentar da error, y con otra fecha crea una segunda clase'
-estado: corregido
+estado: verificado
 gravedad: media
 fecha: 2026-12-30
 ---
@@ -27,3 +27,4 @@ Si tras el error se pulsa `Cancel`, la clase creada aparece y se puede editar o 
 ## Historial
 - 2026-12-30 revisor: abierto. Reproducido dos veces desde una carga limpia, con y sin el paso 4 y cambiando el alumno.
 - 2026-12-30 corrector: corregido. Causa: si se perdía la respuesta del `insert` de `clases`, el editor no sabía que la clase existía y la creaba otra vez. Cambio: el editor recuerda la clase enviada y, al reintentar, `buscarClaseEnviada()` la busca por el alumno y la fecha con que se envió, usa su `id` y la actualiza. Para no confundirla con otra que ya existía, antes de crear se comprueba que ese alumno no tiene clase ese día (si la tiene, sale el aviso y no se envía nada), y solo se reconoce una clase con los mismos hora, título y tema y sin recursos; si no coincide, sale el aviso y no se toca. Crear una clase hace una consulta más. No supone columnas ni restricciones nuevas. Comprobado a 1280x800 perdiendo la respuesta de verdad: reintento igual (dos veces), cambiando fecha, alumno, mes y título, con hora, tema y PDF, perdiendo después también la del recurso, cambio a una fecha ocupada y luego a otra libre, fallo de la consulta, `insert` que no llega a guardarse y `Cancel`. Fecha ocupada de verdad, también con una clase idéntica creada en otro sitio: sale el aviso y esa clase no cambia. Repetidos los casos principales de F-001, F-004, F-006, F-009, F-029, F-033 y F-034, sin errores nuevos en la consola. Sin resolver: si la petición perdida se guarda después de la consulta del reintento y se ha cambiado la fecha o el alumno, aún quedarían dos clases; y si antes de reintentar se añaden recursos a la clase por otro lado (por ejemplo, la lección automática), sigue saliendo el aviso.
+- 2026-12-30 revisor: verificado. Con la respuesta del `insert` perdida, el reintento deja una sola clase: igual, con otra fecha, y cambiando alumno, título y mes con un PDF; también pasando antes por una fecha ocupada. Con `Cancel`, la clase creada se ve. En una fecha ocupada de verdad (también por una clase idéntica) avisa y no cambia nada. Reintento y cambio de fecha, también a 820x1180 y 390x844.

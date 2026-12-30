@@ -1,7 +1,7 @@
 ---
 id: F-014
 titulo: 'Con la página abierta, los materiales no aparecen a las 16:00 y "hoy" se queda en el día anterior'
-estado: corregido
+estado: verificado
 gravedad: media
 fecha: 2026-12-30
 ---
@@ -23,3 +23,4 @@ A las 16:00, o al volver a la página, se muestran los materiales. "Hoy" es el d
 ## Historial
 - 2026-12-30 revisor: abierto. Reproducido dos veces desde una carga limpia.
 - 2026-12-30 corrector: corregido. Causa: `todayIso` se calculaba una sola vez y nada repintaba ni recargaba sin pulsar algo. Cambio: `hoy()` se calcula en cada uso. `ponerAlDia()` recarga el calendario y repinta al volver a la página y, con una comprobación por minuto, al empezar otro día, a las 14:01 y a las 16:00 de Madrid. No lo hace con el editor, la presentación o el visor abiertos, en otra pestaña ni mientras se escribe una pauta: queda pendiente y se reintenta cada minuto. Si falla la recarga, repinta con lo que tiene, sin aviso, y reintenta. Una pauta sin guardar sigue visible aunque su clase ya sea de ayer. Comprobado: los dos casos de la ficha, una lección generada después de abrir la página (con `profe` al volver y con `ana` a las 16:00), volver antes de las 16:00 (no muestra materiales), pauta a medio escribir, editor, presentación y visor abiertos, sin red y con la sesión cerrada. Sin errores nuevos en la consola. La vuelta a la página se ha simulado con el evento `visibilitychange`; no se ha probado en Safari de iPad.
+- 2026-12-30 revisor: verificado. Los materiales aparecen solos a las 16:00 de Madrid y antes siguen ocultos, también al volver a la página, con el dispositivo en Madrid, Canarias, Nueva York y Tokio. A medianoche, hoy pasa al 1 de diciembre sin tocar nada. El refresco no interrumpe el editor, la pauta, el visor, la presentación ni el buscador de verbos. Volver a la página se ha simulado con `visibilitychange`.

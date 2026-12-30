@@ -1,7 +1,7 @@
 ---
 id: F-010
 titulo: 'Un enlace escrito sin https:// lleva a una página que no existe'
-estado: corregido
+estado: verificado
 gravedad: media
 fecha: 2026-12-30
 ---
@@ -23,3 +23,4 @@ Se añade `https://` o se avisa al guardar.
 ## Historial
 - 2026-12-30 revisor: abierto. Reproducido dos veces desde una carga limpia.
 - 2026-12-30 corrector: corregido. Causa: la dirección guardada se usaba tal cual como `href` y en el visor, y el navegador la tomaba como una ruta de la propia web. Cambio: `enlace()` añade `https://` al abrirla en `renderAlumno()` y `openResource()` (Link, Genially y botón de abrir aparte). Los datos guardados no cambian y los enlaces antiguos también funcionan. Se respetan `http:`, `https:`, `mailto:`, `tel:` y las rutas que empiezan por `/`; cualquier otro esquema recibe `https://` delante y no se ejecuta. Un enlace con solo espacios cuenta como vacío. Comprobado como `ana` con 15 direcciones, entre ellas `javascript:` (también con espacios y tabuladores), `data:`, `host:8080` y Genially, sin errores en la consola.
+- 2026-12-30 revisor: verificado. `www.bbc.co.uk/x` abre `https://www.bbc.co.uk/x`; `http://`, `https://` y `mailto:` no cambian; `javascript:` y `data:` reciben `https://` y al pulsarlo no se ejecuta nada. Un Genially nuevo y uno ya guardado sin `https://` se abren con `https://` en el visor y en el botón de abrir aparte.

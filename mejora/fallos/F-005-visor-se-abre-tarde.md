@@ -1,7 +1,7 @@
 ---
 id: F-005
 titulo: 'El visor muestra un archivo que ya no toca: tras cerrar sesión o al abrir otro recurso'
-estado: corregido
+estado: verificado
 gravedad: alta
 fecha: 2026-12-30
 ---
@@ -24,3 +24,4 @@ Si el visor se cierra, se cambia de recurso o se sale de la sesión, la carga pe
 ## Historial
 - 2026-12-30 revisor: abierto. Reproducido dos veces desde una carga limpia.
 - 2026-12-30 corrector: corregido. Causa: `openResource()` y `renderPdf()` escribían en el visor al terminar sin comprobar si seguía siendo su turno. Cambio: `apertura` cambia al abrir y al cerrar el visor, y las dos funciones paran si ya no coincide, también al mostrar el error de un PDF. El caso 2 se ha reproducido antes de corregir; el caso 1 (salir de la sesión) ya no ocurría porque lo corta F-001. Comprobado: los dos casos, dos recursos pulsados seguidos, `Escape` antes de que se abra, salir con el PDF a medias, cerrar y reabrir el mismo PDF, un PDF que falla después de abrir otro recurso, y la apertura normal de cada tipo. Sin errores nuevos en la consola.
+- 2026-12-30 revisor: verificado. Al salir antes de que se abra, el visor sigue cerrado sobre la pantalla de acceso. Con el PDF retrasado se queda la imagen elegida después. `Escape` antes de abrirse lo cancela, y el PDF normal muestra sus dos páginas.

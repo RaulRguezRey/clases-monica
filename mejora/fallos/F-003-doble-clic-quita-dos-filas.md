@@ -1,7 +1,7 @@
 ---
 id: F-003
 titulo: 'Un doble clic en la ✕ quita dos recursos, o dos días del horario'
-estado: corregido
+estado: verificado
 gravedad: media
 fecha: 2026-12-30
 ---
@@ -23,3 +23,4 @@ Al repintar, la fila siguiente ocupa el lugar de la borrada y recibe el segundo 
 ## Historial
 - 2026-12-30 revisor: abierto. Reproducido dos veces desde una carga limpia.
 - 2026-12-30 corrector: corregido. Causa: al repintar, la fila siguiente ocupa el sitio de la borrada y recibe el segundo clic. Cambio: `del-res` y `del-h` ignoran el clic si llega menos de 600 ms después del anterior (`clicSeguido`, añadido en F-002: si se deshace aquel commit, hay que deshacer este antes). El mismo error estaba en la ✕ de los festivos (`del-f`), también corregido. Comprobado: el doble clic quita una fila en el editor (de 6 a 5), en `Schedule` (de 2 a 1, también con `retardo=100`) y en festivos; dos clics separados 750 ms quitan dos. Sin errores en la consola. Los horarios siguen sin pedir confirmación, y si el servidor tarda más de 600 ms, volver a pulsar justo después de que se repinte quita la fila siguiente.
+- 2026-12-30 revisor: verificado. El doble clic en la ✕ quita una sola fila en el editor (6 a 5), en `Schedule` (2 a 1) y en festivos; un clic posterior separado quita otra. El editor, también a 820x1180 y 390x844.
