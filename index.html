@@ -916,6 +916,13 @@ async function buscarEnviados(d){
   for (const r of sinId) r.id = filas.find(f => !todos.some(o => o.id === f.id) && campos.every(k => f[k] === r.enviada[k]))?.id;
 }
 
+// Lo mismo con una clase nueva. Solo vale si está igual que se envió y sin recursos: ante la duda, no es la suya
+const clasesEn = c => q(sb.from("clases").select("*, recursos(id)").eq("alumno_id", c.alumno_id).eq("fecha", c.fecha));
+async function buscarClaseEnviada(d){
+  const e = d.enviada;
+  d.id = (await clasesEn(e)).find(c => c.titulo === e.titulo && c.tema === e.tema && hora(c.hora) === hora(e.hora) && !c.recursos.length)?.id;
+}
+
 // Mientras se guarda no se puede tocar ni el editor ni el calendario
 function bloquearEditor(d, si){ d.guardando = si; $("clasesView").inert = si; }
 
@@ -931,9 +938,15 @@ async function guardarClase(){
   let guardada;
   try {
     const campos = { alumno_id: d.alumno_id, fecha: d.fecha, hora: d.hora || null, titulo: d.titulo.trim(), tema: (d.tema || "").trim() || null };
+    if (!d.id && d.enviada) await buscarClaseEnviada(d);
     let id = d.id;
     if (id) await q(sb.from("clases").update(campos).eq("id", id));
-    else { id = (await q(sb.from("clases").insert(campos).select("id").single())).id; d.id = id; }
+    else {
+      // Se comprueba antes de enviarla para no confundir después una clase que ya existía con la enviada
+      if ((await clasesEn(campos)).length) throw { code: "23505" };
+      d.enviada = campos;
+      id = (await q(sb.from("clases").insert(campos).select("id").single())).id; d.id = id;
+    }
 
     await buscarEnviados(d);
     // Recursos quitados: borrar fila y archivo
