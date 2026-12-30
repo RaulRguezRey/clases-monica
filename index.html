@@ -1017,8 +1017,8 @@ function onEditorInput(e){
   if (el.dataset.f){
     d[el.dataset.f] = el.value || null;
     if (el.dataset.f === "fecha" && el.value && e.type === "change"){
-      const mesAntes = state.month; state.selected = el.value; goToMonth(el.value);
-      if (state.month !== mesAntes) run(async () => { if (await loadMonth()) renderCal(); })(); else renderCal();
+      const mesAntes = state.month, anoAntes = state.year; state.selected = el.value; goToMonth(el.value);
+      if (state.month !== mesAntes || state.year !== anoAntes) run(async () => { if (await loadMonth()) renderCal(); })(); else renderCal();
     }
     return;
   }
