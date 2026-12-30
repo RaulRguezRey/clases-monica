@@ -891,9 +891,13 @@ async function borrarArchivos(paths){
 // Mientras se guarda no se puede tocar ni el editor ni el calendario
 function bloquearEditor(d, si){ d.guardando = si; $("clasesView").inert = si; }
 
+// Fila del editor sin nada escrito ni archivo
+const vacio = r => r.tipo !== "leccion" && !r.nombre.trim() && !r.url?.trim() && !r.file && !r.storage_path;
+
 async function guardarClase(){
   const d = state.editing;
   if (!d.alumno_id || !d.fecha || !d.titulo?.trim()) return renderEditor("Student, date and title are required");
+  if (d.recursos.some(r => r.id && vacio(r))) return renderEditor("One of the saved resources is now empty. Fill it in, or remove it with ✕");
   bloquearEditor(d, true);
   $("saveBtn").disabled = true; $("saveBtn").textContent = "Saving…";
   let guardada;
@@ -913,7 +917,7 @@ async function guardarClase(){
     // Recursos nuevos o modificados
     for (const [i, r] of d.recursos.entries()){
       const t = TIPOS[r.tipo];
-      if (r.tipo !== "leccion" && !r.nombre.trim() && !r.url && !r.file && !r.storage_path) continue;
+      if (vacio(r)) continue;
       if (r.file){
         const path = `${id}/${Date.now()}-${r.file.name.replace(/[^\w.-]+/g, "_")}`;
         await q(sb.storage.from(BUCKET).upload(path, r.file));
