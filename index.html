@@ -507,6 +507,35 @@ document.addEventListener("click", e => {
   clicSeguido = !!u && e.timeStamp - u.timeStamp < 600 && Math.hypot(e.clientX - u.clientX, e.clientY - u.clientY) < 30;
 }, true);
 
+// Cambia el contenido de un panel sin quitar de la página el campo que tiene el foco, para no cortar lo que se escribe
+function pintar(panel, html){
+  const nuevo = document.createElement("template"); nuevo.innerHTML = html;
+  const foco = document.activeElement;
+  if (panel.contains(foco) && foco.matches("input, textarea, select")){
+    // Busca en el contenido nuevo el mismo campo, bajando desde el panel
+    const clave = e => [e.tagName, e.id, e.className, JSON.stringify(e.dataset)].join();
+    const pares = [];
+    let dentro = panel, fuera = nuevo.content;
+    while (dentro !== foco){
+      const hijo = [...dentro.children].find(h => h.contains(foco));
+      const iguales = e => [...e.children].filter(h => clave(h) === clave(hijo));
+      const par = iguales(fuera)[iguales(dentro).indexOf(hijo)];
+      if (!par) break;
+      pares.push([hijo, par]); dentro = hijo; fuera = par;
+    }
+    if (dentro === foco){ // todo lo que rodea al campo se cambia; el campo se queda
+      for (const [hijo, par] of pares){
+        const nodos = [...par.parentNode.childNodes], i = nodos.indexOf(par);
+        [...hijo.parentNode.childNodes].forEach(x => { if (x !== hijo) x.remove(); });
+        hijo.before(...nodos.slice(0, i)); hijo.after(...nodos.slice(i + 1));
+      }
+      return;
+    }
+    foco.blur(); // el campo ya no está en lo nuevo: antes de quitarlo, se guarda lo escrito
+  }
+  panel.replaceChildren(nuevo.content);
+}
+
 /* ===== Acceso ===== */
 async function login(){
   const usuario = $("userInput").value.trim().toLowerCase().replace(/@.*$/, ""); // admite "nora" o "nora@clases.app"
@@ -551,7 +580,7 @@ function limpiarSesion(){
   sesion++;
   Object.assign(state, { perfil: null, alumnos: [], clases: [], horarios: [], festivos: [], selected: null, tab: "clases", editing: null, filtroVerbos: "" });
   closeViewer(); closeDeck(); deck.lesson = null;
-  $("clasesView").inert = false; pintado = {};
+  $("clasesView").inert = false; pintado = {}; borradores.clear();
   $("viewerOpen").removeAttribute("href");
   ["userName", "calGrid", "legend", "mainPanel", "otherPanel", "viewerTitle", "deckTitle", "deckStage", "deckDots", "spkText", "toast"].forEach(id => $(id).innerHTML = "");
   $("toast").classList.add("hidden");
@@ -587,7 +616,11 @@ async function loadMonth(){
   }
   if (n !== carga) return false;
   cargando = false;
-  clases.forEach(c => c.recursos.sort((a, b) => a.orden - b.orden || a.id - b.id));
+  clases.forEach(c => {
+    c.recursos.sort((a, b) => a.orden - b.orden || a.id - b.id);
+    const p = pautaDe(claseDe(c.id) || {});
+    if (p.carga === n) c.pautas = p; // guardada durante esta carga: la respuesta puede traer la anterior
+  });
   state.clases = clases;
   return true;
 }
@@ -606,6 +639,7 @@ $("adminTabs").addEventListener("click", run(async e => {
   if (tab === "verbos" && !state.verbos) state.verbos = await q(sb.from("verbos_irregulares").select("*").order("orden"));
   if (tab === "clases") await loadMonth();
   if (n !== cambioPestana) return;
+  if (document.activeElement.matches("input, textarea, select")) document.activeElement.blur(); // si se estaba escribiendo, se guarda antes de cambiar
   state.tab = tab;
   render();
 }));
@@ -616,7 +650,7 @@ const cambiarMes = delta => run(async () => {
   state.month += delta;
   if (state.month < 0) { state.month = 11; state.year--; }
   if (state.month > 11) { state.month = 0; state.year++; }
-  if (await loadMonth()) render();
+  if (await loadMonth()) refrescar();
 });
 $("prevMonth").onclick = cambiarMes(-1);
 $("nextMonth").onclick = cambiarMes(1);
@@ -657,7 +691,7 @@ $("calGrid").addEventListener("click", run(async e => {
   if (state.editing?.guardando) return renderCal();
   if (state.editing) { state.editing.fecha = state.selected; renderCal(); const inp = document.querySelector('[data-f="fecha"]'); if (inp) inp.value = state.selected; return; }
   if (!vigente) return;
-  render();
+  refrescar();
   if (window.innerWidth <= 960) $("mainPanel").scrollIntoView({ behavior: "smooth" });
 }));
 
@@ -699,6 +733,7 @@ function renderAlumno(){
 }
 
 /* ===== Vista Mónica: pauta de la clase ===== */
+const borradores = new Map(); // clase → pauta escrita que aún no se ha guardado
 function estadoPauta(c){
   const p = pautaDe(c);
   if (p.estado === "generando") return ["Generating…", ""];
@@ -710,15 +745,21 @@ function planBox(c){
   const [st, cls] = estadoPauta(c);
   const tiene = c.recursos.some(r => r.tipo === "leccion");
   return `<div class="plan" data-cid="${c.id}">
-    <textarea class="inp" data-plan placeholder="Lesson plan, e.g. Past participle + extra speaking">${esc(pautaDe(c).texto)}</textarea>
+    <textarea class="inp" data-plan placeholder="Lesson plan, e.g. Past participle + extra speaking">${esc(borradores.get(c.id) ?? pautaDe(c).texto)}</textarea>
     <div class="plan-bar"><span class="plan-status ${cls}">${esc(st)}</span>
       <button class="btn btn-ghost" data-gen>${tiene ? "Regenerate now" : "Generate now"}</button></div>
   </div>`;
 }
+function actualizarPauta(cid){
+  const box = document.querySelector(`.plan[data-cid="${cid}"]`), c = claseDe(cid); if (!box || !c) return;
+  const [st, cls] = estadoPauta(c);
+  const s = box.querySelector(".plan-status"); s.textContent = st; s.className = "plan-status " + cls;
+}
 async function guardarPauta(cid, texto){
   const nueva = { clase_id: cid, texto, estado: "pendiente", error: null };
   await q(sb.from("pautas").upsert(nueva));
-  claseDe(cid).pautas = { ...pautaDe(claseDe(cid)), ...nueva };
+  if (borradores.get(cid)?.trim() === texto) borradores.delete(cid);
+  const c = claseDe(cid); if (c) c.pautas = { ...pautaDe(c), ...nueva, carga };
 }
 async function generarAhora(btn){
   const box = btn.closest(".plan"), cid = Number(box.dataset.cid);
@@ -733,9 +774,9 @@ async function generarAhora(btn){
       const { error } = await sb.functions.invoke("generar-clase", { body: { clase_id: cid } });
       if (s !== sesion) return;
       if (error) { let msg = error.message; try { msg = (await error.context.json()).error || msg; } catch {} toast(msg); }
-      if (await loadMonth()) render();
+      if (await loadMonth()) refrescar();
     });
-  } finally { const c = claseDe(cid); if (c) st.textContent = estadoPauta(c)[0]; }
+  } finally { actualizarPauta(cid); }
 }
 
 /* ===== Vista Mónica: clases del día ===== */
@@ -745,7 +786,7 @@ function renderAdminDia(){
   const cards = clases.map(c => {
     const nr = c.recursos.length;
     const lec = c.recursos.find(r => r.tipo === "leccion");
-    return `<div class="class-card" style="--c:${esc(alumnoDe(c.alumno_id)?.color || "var(--accent)")}">
+    return `<div class="class-card" data-cid="${c.id}" style="--c:${esc(alumnoDe(c.alumno_id)?.color || "var(--accent)")}">
       <div class="info">
         <div class="who">${esc(alumnoDe(c.alumno_id)?.nombre)}${c.hora ? " · " + hora(c.hora) : ""}</div>
         <div class="ttl">${esc(c.titulo)}</div>
@@ -759,12 +800,12 @@ function renderAdminDia(){
       ${c.fecha >= todayIso ? planBox(c) : ""}
     </div>`;
   }).join("");
-  $("mainPanel").innerHTML = `<div class="panel-top">
+  pintar($("mainPanel"), `<div class="panel-top">
       <div><div class="class-date">${fechaLarga(state.selected)}</div>
       <h2 class="class-title">${n ? `${n} class${n === 1 ? "" : "es"}` : "No classes"}</h2></div>
       <button class="btn btn-accent" data-action="new">+ New class</button>
     </div>
-    ${cards || `<div class="empty">No classes scheduled for this day</div>`}`;
+    ${cards || `<div class="empty">No classes scheduled for this day</div>`}`);
 }
 
 /* ===== Vista Mónica: editor de clase ===== */
@@ -888,7 +929,7 @@ async function borrarClase(id){
   const paths = c.recursos.map(r => r.storage_path).filter(Boolean);
   await q(sb.from("clases").delete().eq("id", id)); // los recursos se borran en cascada
   await borrarArchivos(paths);
-  if (await loadMonth()) render();
+  if (await loadMonth()) refrescar();
 }
 
 /* Eventos del panel principal */
@@ -929,12 +970,12 @@ $("mainPanel").addEventListener("click", run(async e => {
     case "save": return guardarClase();
   }
 }));
+const pautaEn = e => e.target.matches("[data-plan]") && Number(e.target.closest(".plan").dataset.cid);
+$("mainPanel").addEventListener("input", e => { const cid = pautaEn(e); if (cid) borradores.set(cid, e.target.value); });
 $("mainPanel").addEventListener("change", run(async e => {
-  if (!e.target.matches("[data-plan]")) return;
-  const box = e.target.closest(".plan"), cid = Number(box.dataset.cid);
+  const cid = pautaEn(e); if (!cid) return;
   await guardarPauta(cid, e.target.value.trim());
-  const [st, cls] = estadoPauta(claseDe(cid));
-  const s = box.querySelector(".plan-status"); s.textContent = st; s.className = "plan-status " + cls;
+  actualizarPauta(cid);
 }));
 $("mainPanel").addEventListener("input", onEditorInput);
 $("mainPanel").addEventListener("change", onEditorInput);
@@ -968,7 +1009,7 @@ function onEditorInput(e){
 }
 
 /* ===== Vista Mónica: horarios y festivos ===== */
-function renderSchedule(msg = ""){
+function renderSchedule(msg = "", festivo = []){
   const optAl = sel => state.alumnos.map(a => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(a.nombre)}</option>`).join("");
   const optDia = sel => DIAS.map((d, i) => `<option value="${i + 1}" ${i + 1 === sel ? "selected" : ""}>${d}</option>`).join("");
   const horarios = state.horarios.map(h => `<div class="sch-row" data-hid="${h.id}">
@@ -984,7 +1025,7 @@ function renderSchedule(msg = ""){
       <span>${esc(f.nombre)}</span>
       <button class="icon-btn" data-sact="del-f" data-fecha="${f.fecha}" aria-label="Remove">✕</button>
     </div>`).join("");
-  $("otherPanel").innerHTML = `
+  pintar($("otherPanel"), `
     <h2 class="class-title">Weekly schedule</h2>
     <p class="note">Classes are created automatically on these days, skipping holidays.</p>
     ${horarios || `<div class="empty">No schedule yet</div>`}
@@ -993,8 +1034,8 @@ function renderSchedule(msg = ""){
     <h2 class="class-title" style="margin-top:36px">Holidays</h2>
     ${festivos}
     <div class="add-hol">
-      <input class="inp" type="date" id="newHolDate">
-      <input class="inp" id="newHolName" placeholder="Holiday name">
+      <input class="inp" type="date" id="newHolDate" value="${esc(festivo[0])}">
+      <input class="inp" id="newHolName" placeholder="Holiday name" value="${esc(festivo[1])}">
       <button class="btn btn-ghost" data-sact="add-f">Add</button>
     </div>
 
@@ -1002,7 +1043,7 @@ function renderSchedule(msg = ""){
       <button class="btn btn-accent" data-sact="regen">Regenerate future classes</button>
       <span class="note">Use it after changing the schedule or holidays. Classes that already have resources are kept.</span>
     </div>
-    <div class="error" id="scheduleMsg">${esc(msg)}</div>`;
+    <div class="error" id="scheduleMsg">${esc(msg)}</div>`);
 }
 
 /* ===== Vista Mónica: alumnos ===== */
@@ -1016,12 +1057,13 @@ function renderAlumnos(){
       <td><select class="inp" data-p="tema"><option value="default" ${a.tema !== "kids" ? "selected" : ""}>Standard</option><option value="kids" ${a.tema === "kids" ? "selected" : ""}>Kids</option></select></td>
     </tr>`;
   }).join("");
-  $("otherPanel").innerHTML = `
+  pintar($("otherPanel"), `
     <h2 class="class-title">Students</h2>
-    <div class="scroll"><table><thead><tr><th>Name</th><th>Username</th><th>Level</th><th>Colour</th><th>Theme</th></tr></thead><tbody>${filas}</tbody></table></div>`;
+    <div class="scroll"><table><thead><tr><th>Name</th><th>Username</th><th>Level</th><th>Colour</th><th>Theme</th></tr></thead><tbody>${filas}</tbody></table></div>`);
 }
 
 /* Eventos de Schedule y Students */
+const festivoEscrito = () => [$("newHolDate")?.value, $("newHolName")?.value];
 $("otherPanel").addEventListener("click", run(async e => {
   const b = e.target.closest("[data-sact]"); if (!b) return;
   switch (b.dataset.sact){
@@ -1034,9 +1076,11 @@ $("otherPanel").addEventListener("click", run(async e => {
       await q(sb.from("horarios").delete().eq("id", Number(b.closest(".sch-row").dataset.hid)));
       break;
     case "add-f": {
-      const fecha = $("newHolDate").value, nombre = $("newHolName").value.trim();
+      const campos = [$("newHolDate"), $("newHolName")], antes = campos.map(x => x.value);
+      const fecha = antes[0], nombre = antes[1].trim();
       if (!fecha || !nombre) return renderSchedule("Date and name are required");
       await q(sb.from("festivos").insert({ fecha, nombre }));
+      if (campos.every((x, i) => x.value === antes[i])) campos.forEach(x => x.value = ""); // salvo que ya escriba el siguiente
       break;
     }
     case "del-f":
@@ -1049,10 +1093,10 @@ $("otherPanel").addEventListener("click", run(async e => {
         await loadSchedule();
         return creadas;
       });
-      return renderSchedule(`Done: ${n} classes created.`);
+      return renderSchedule(`Done: ${n} classes created.`, festivoEscrito());
     }
   }
-  await loadSchedule(); renderSchedule();
+  await loadSchedule(); renderSchedule("", festivoEscrito());
 }));
 $("otherPanel").addEventListener("change", run(async e => {
   const el = e.target;
@@ -1060,12 +1104,14 @@ $("otherPanel").addEventListener("change", run(async e => {
     const v = el.type === "checkbox" ? el.checked : el.dataset.h === "dia_semana" ? Number(el.value) : (el.value || null);
     await q(sb.from("horarios").update({ [el.dataset.h]: v }).eq("id", Number(el.closest(".sch-row").dataset.hid)));
     await loadSchedule();
+    if (!el.isConnected && state.tab === "horarios") renderSchedule("", festivoEscrito()); // otra petición repintó con el dato anterior
   }
   if (el.dataset.p){
     const id = el.closest("tr").dataset.pid;
     await q(sb.from("perfiles").update({ [el.dataset.p]: el.value || null }).eq("id", id));
     Object.assign(alumnoDe(id), { [el.dataset.p]: el.value || null });
-    renderAlumnos();
+    if (!el.isConnected) { if (state.tab === "alumnos") renderAlumnos(); }
+    else if (el.dataset.p === "color") el.closest("tr").querySelector(".swatch").style.setProperty("--c", el.value);
   }
 }));
 
@@ -1362,6 +1408,12 @@ function render(){
   if (!admin) renderAlumno();
   else if (state.editing) renderEditor();
   else renderAdminDia();
+}
+
+// Tras una petición: repinta sin tocar otra pestaña ni el editor, donde se puede estar escribiendo
+function refrescar(){
+  if (state.tab !== "clases") return;
+  if (state.editing) renderCal(); else render();
 }
 
 /* Si ya había sesión iniciada, entrar directamente */
