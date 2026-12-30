@@ -539,25 +539,37 @@ function pintar(panel, html){
 }
 
 /* ===== Acceso ===== */
+// true si el servidor ha contestado que no (contraseña, sesión caducada); false si no se ha podido preguntar
+const rechazado = e => e.message === "Invalid login credentials" || [400, 401, 403, 422].includes(e.status);
+const SIN_CONEXION = "Could not load your classes. Check your internet connection and reload the page";
 async function login(){
   const usuario = $("userInput").value.trim().toLowerCase().replace(/@.*$/, ""); // admite "nora" o "nora@clases.app"
   const password = $("passInput").value;
   if (!usuario || !password) return;
   $("loginError").textContent = "";
   const { error } = await ocupado($("loginBtn"), "Log in", () => sb.auth.signInWithPassword({ email: usuario + DOMINIO, password }));
-  if (error) { $("loginError").textContent = "Wrong username or password"; return; }
-  await start();
+  if (error) { $("loginError").textContent = rechazado(error) ? "Wrong username or password" : "Could not log in. Check your internet connection and try again"; return; }
+  await entrar();
 }
 $("loginBtn").addEventListener("click", run(login));
 $("passInput").addEventListener("keydown", e => { if (e.key === "Enter") run(login)(); });
 $("userInput").addEventListener("keydown", e => { if (e.key === "Enter") $("passInput").focus(); });
 
+// Si falla la carga, la sesión sigue abierta: basta con recargar la página
+async function entrar(){
+  try { await start(); }
+  catch (e) {
+    if (e === CADUCADA || $("login").classList.contains("hidden")) throw e;
+    console.error(e); $("loginError").textContent = SIN_CONEXION;
+  }
+}
 async function start(){
   const s = ++sesion;
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user || s !== sesion) return;
-  const { data: perfil } = await sb.from("perfiles").select("*").eq("id", user.id).maybeSingle();
+  const { data: { user }, error } = await sb.auth.getUser();
   if (s !== sesion) return;
+  if (error && !rechazado(error)) throw error;
+  if (!user) return;
+  const perfil = await q(sb.from("perfiles").select("*").eq("id", user.id).maybeSingle());
   if (!perfil) { await sb.auth.signOut(); $("loginError").textContent = "This user has no profile yet"; return; }
   state.perfil = perfil;
   state.alumnos = esAdmin() ? await q(sb.from("perfiles").select("*").eq("rol", "alumno").order("nombre")) : [perfil];
@@ -1459,7 +1471,10 @@ async function ponerAlDia(){
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { porActualizar = true; ponerAlDia(); } });
 
 /* Si ya había sesión iniciada, entrar directamente */
-sb.auth.getSession().then(({ data }) => { if (data.session) run(start)(); });
+sb.auth.getSession().then(({ data, error }) => {
+  if (data.session) run(entrar)();
+  else if (error && !rechazado(error)) $("loginError").textContent = SIN_CONEXION;
+});
 }
 </script>
 </body>
