@@ -570,7 +570,7 @@ async function start(){
   if (error && !rechazado(error)) throw error;
   if (!user) return;
   const perfil = await q(sb.from("perfiles").select("*").eq("id", user.id).maybeSingle());
-  if (!perfil) { await sb.auth.signOut(); $("loginError").textContent = "This user has no profile yet"; return; }
+  if (!perfil) { await cerrarSesion(); $("loginError").textContent = "This user has no profile yet"; return; }
   state.perfil = perfil;
   state.alumnos = esAdmin() ? await q(sb.from("perfiles").select("*").eq("rol", "alumno").order("nombre")) : [perfil];
   state.tab = "clases"; state.editing = null;
@@ -599,8 +599,13 @@ function limpiarSesion(){
   ["userName", "calGrid", "legend", "mainPanel", "otherPanel", "viewerTitle", "deckTitle", "deckStage", "deckDots", "spkText", "toast"].forEach(id => $(id).innerHTML = "");
   $("toast").classList.add("hidden");
 }
+// Sin conexión, signOut() falla y deja la sesión guardada; con "local" se borra de este dispositivo aunque el servidor no conteste
+async function cerrarSesion(){
+  const { error } = await sb.auth.signOut();
+  if (error) await sb.auth.signOut({ scope: "local" });
+}
 $("logoutBtn").onclick = run(async () => {
-  await sb.auth.signOut();
+  await ocupado($("logoutBtn"), "Logging out…", cerrarSesion);
   limpiarSesion();
   document.body.classList.remove("theme-kids");
   $("app").classList.add("hidden"); $("login").classList.remove("hidden");
