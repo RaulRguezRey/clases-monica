@@ -474,7 +474,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-const todayIso = iso(new Date());
+const hoy = () => iso(new Date()); // se calcula cada vez: la página puede seguir abierta al día siguiente
 const fechaLarga = f => new Date(f + "T00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 const hora = h => h ? h.slice(0, 5) : "";
 const esAdmin = () => state.perfil?.rol === "admin";
@@ -561,9 +561,9 @@ async function start(){
   state.alumnos = esAdmin() ? await q(sb.from("perfiles").select("*").eq("rol", "alumno").order("nombre")) : [perfil];
   state.tab = "clases"; state.editing = null;
   // Alumno: abre su próxima clase. Mónica: hoy.
-  state.selected = todayIso;
+  state.selected = hoy();
   if (!esAdmin()){
-    const prox = await q(sb.from("clases").select("fecha").gte("fecha", todayIso).order("fecha").limit(1));
+    const prox = await q(sb.from("clases").select("fecha").gte("fecha", hoy()).order("fecha").limit(1));
     if (prox.length) state.selected = prox[0].fecha;
   }
   goToMonth(state.selected);
@@ -674,7 +674,7 @@ function renderCal(){
   for (let i = 0; i < 42; i++){
     const d = new Date(state.year, state.month, 1 - offset + i);
     const f = iso(d);
-    const cls = ["day", d.getMonth() !== state.month && "other", f === todayIso && "today",
+    const cls = ["day", d.getMonth() !== state.month && "other", f === hoy() && "today",
       f === state.selected && "selected"].filter(Boolean).join(" ");
     const dots = porFecha[f] ? `<span class="dots">${porFecha[f].map(col => col ? `<i style="--c:${esc(col)}"></i>` : `<i class="solo"></i>`).join("")}</span>` : "";
     html += `<button class="${cls}" data-date="${f}">${d.getDate()}${dots}</button>`;
@@ -808,7 +808,7 @@ function renderAdminDia(){
         <button class="btn btn-ghost" data-action="edit" data-id="${c.id}">Edit</button>
         <button class="btn btn-danger" data-action="del" data-id="${c.id}">Delete</button>
       </div>
-      ${c.fecha >= todayIso ? planBox(c) : ""}
+      ${c.fecha >= hoy() || borradores.has(c.id) ? planBox(c) : ""}
     </div>`;
   }).join("");
   pintar($("mainPanel"), `<div class="panel-top">
@@ -1433,6 +1433,28 @@ function refrescar(){
   if (state.tab !== "clases") return;
   if (state.editing) renderCal(); else render();
 }
+
+/* ===== Página abierta mucho tiempo: hoy, materiales de las 16:00 y lecciones nuevas ===== */
+// Cambia al empezar otro día, tras la generación de las 14:00 y a las 16:00 de Madrid
+const momento = () => { const h = madridAhora().slice(11); return [hoy(), h >= "14:01", h >= "16:00"].join(); };
+let visto = momento(), porActualizar = false;
+const enUso = () => {
+  const foco = document.activeElement;
+  const oculto = id => $(id).classList.contains("hidden");
+  return oculto("app") || !oculto("deck") || !oculto("viewer") || state.tab !== "clases" || state.editing || cargando
+    || (foco.matches("[data-plan]") && borradores.has(Number(foco.closest(".plan").dataset.cid)));
+};
+// Si se está usando algo que no se debe repintar, queda pendiente para el minuto siguiente
+async function ponerAlDia(){
+  if (momento() !== visto) { visto = momento(); porActualizar = true; }
+  if (!porActualizar || enUso()) return;
+  porActualizar = false;
+  try { if (!await loadMonth()) return; }
+  catch (e) { if (e === CADUCADA) return; console.warn("Sin actualizar:", e); porActualizar = true; }
+  if (enUso()) porActualizar = true; else render();
+}
+(function cadaMinuto(){ setTimeout(() => { cadaMinuto(); ponerAlDia(); }, 60050 - Date.now() % 60000); })();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { porActualizar = true; ponerAlDia(); } });
 
 /* Si ya había sesión iniciada, entrar directamente */
 sb.auth.getSession().then(({ data }) => { if (data.session) run(start)(); });
