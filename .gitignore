@@ -1,0 +1,7 @@
+supabase/exportado/*
+!supabase/exportado/.gitkeep
+mejora/capturas/*
+!mejora/capturas/.gitkeep
+.claude/settings.local.json
+node_modules/
+desktop.ini
