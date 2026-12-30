@@ -1132,7 +1132,8 @@ $("otherPanel").addEventListener("click", run(async e => {
     case "add-f": {
       const campos = [$("newHolDate"), $("newHolName")], antes = campos.map(x => x.value);
       const fecha = antes[0], nombre = antes[1].trim();
-      if (!fecha || !nombre) return renderSchedule("Date and name are required");
+      $("scheduleMsg").textContent = fecha && nombre ? "" : "Date and name are required"; // sin repintar, para no borrar lo escrito
+      if (!fecha || !nombre) return;
       await q(sb.from("festivos").insert({ fecha, nombre }));
       if (campos.every((x, i) => x.value === antes[i])) campos.forEach(x => x.value = ""); // salvo que ya escriba el siguiente
       break;
