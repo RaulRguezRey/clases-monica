@@ -580,7 +580,7 @@ function limpiarSesion(){
   sesion++;
   Object.assign(state, { perfil: null, alumnos: [], clases: [], horarios: [], festivos: [], selected: null, tab: "clases", editing: null, filtroVerbos: "" });
   closeViewer(); closeDeck(); deck.lesson = null;
-  $("clasesView").inert = false; pintado = {}; borradores.clear();
+  $("clasesView").inert = false; pintado = {}; borradores.clear(); noGuardadas.clear();
   $("viewerOpen").removeAttribute("href");
   ["userName", "calGrid", "legend", "mainPanel", "otherPanel", "viewerTitle", "deckTitle", "deckStage", "deckDots", "spkText", "toast"].forEach(id => $(id).innerHTML = "");
   $("toast").classList.add("hidden");
@@ -734,8 +734,11 @@ function renderAlumno(){
 
 /* ===== Vista Mónica: pauta de la clase ===== */
 const borradores = new Map(); // clase → pauta escrita que aún no se ha guardado
+const noGuardadas = new Set();  // las que además han fallado al guardarse
 function estadoPauta(c){
   const p = pautaDe(c);
+  if (noGuardadas.has(c.id)) return ["Not saved. To try again, tap the text and then outside it", "err"];
+  if (borradores.has(c.id)) return ["Not saved yet", ""];
   if (p.estado === "generando") return ["Generating…", ""];
   if (p.estado === "error") return ["Error: " + (p.error || "generation failed"), "err"];
   if (p.estado === "generada") return ["Lesson generated ✓", "ok"];
@@ -757,7 +760,9 @@ function actualizarPauta(cid){
 }
 async function guardarPauta(cid, texto){
   const nueva = { clase_id: cid, texto, estado: "pendiente", error: null };
-  await q(sb.from("pautas").upsert(nueva));
+  noGuardadas.delete(cid);
+  try { await q(sb.from("pautas").upsert(nueva)); }
+  catch (e) { if (e !== CADUCADA && borradores.has(cid)) noGuardadas.add(cid); throw e; }
   if (borradores.get(cid)?.trim() === texto) borradores.delete(cid);
   const c = claseDe(cid); if (c) c.pautas = { ...pautaDe(c), ...nueva, carga };
 }
@@ -971,12 +976,19 @@ $("mainPanel").addEventListener("click", run(async e => {
   }
 }));
 const pautaEn = e => e.target.matches("[data-plan]") && Number(e.target.closest(".plan").dataset.cid);
-$("mainPanel").addEventListener("input", e => { const cid = pautaEn(e); if (cid) borradores.set(cid, e.target.value); });
-$("mainPanel").addEventListener("change", run(async e => {
-  const cid = pautaEn(e); if (!cid) return;
-  await guardarPauta(cid, e.target.value.trim());
+$("mainPanel").addEventListener("input", e => { const cid = pautaEn(e); if (cid) { borradores.set(cid, e.target.value); actualizarPauta(cid); } });
+const guardarEscrita = run(async (cid, texto) => {
+  const guardado = guardarPauta(cid, texto);
   actualizarPauta(cid);
-}));
+  try { await guardado; } finally { actualizarPauta(cid); }
+});
+$("mainPanel").addEventListener("change", e => { const cid = pautaEn(e); if (cid) guardarEscrita(cid, e.target.value.trim()); });
+// "change" no salta si el texto no ha cambiado desde que se entró en el campo
+$("mainPanel").addEventListener("focusout", e => {
+  const cid = pautaEn(e); if (!cid) return;
+  if (noGuardadas.has(cid)) return guardarEscrita(cid, e.target.value.trim());
+  if (borradores.get(cid) === (pautaDe(claseDe(cid) || {}).texto || "")) { borradores.delete(cid); actualizarPauta(cid); }
+});
 $("mainPanel").addEventListener("input", onEditorInput);
 $("mainPanel").addEventListener("change", onEditorInput);
 function onEditorInput(e){
