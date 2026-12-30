@@ -8,7 +8,8 @@ Web para las clases particulares de inglés de Mónica. Los alumnos ven su calen
 - No hagas cambios en Supabase (datos, tablas, permisos, funciones) sin que el usuario apruebe ese cambio concreto.
 - Haz un commit por cada arreglo o mejora, con el mensaje en español. No hagas `push` ni reescribas el historial sin que el usuario lo pida.
 - El historial de git está fuera de Google Drive, en `C:/Users/Raúl/git/Clases_Monica.git`, porque Drive puede dañarlo. El archivo `.git` de esta carpeta solo apunta allí: no lo borres.
-- Copia en GitHub: `RaulRguezRey/clases-monica`, privado. No lo hagas público.
+- Copia en GitHub: `RaulRguezRey/clases-monica`, **público**. Antes de un `push`, comprueba que no salen claves, datos de alumnos ni fichas de seguridad sin resolver.
+- GitHub Pages publica `main` en https://raulrguezrey.github.io/clases-monica/: un `push` a `main` cambia la web al momento.
 - `supabase/exportado/` puede tener información interna: no lo subas a git ni copies su contenido en las fichas.
 - La carpeta se sincroniza con Google Drive: no instales `node_modules` aquí.
 
@@ -41,7 +42,9 @@ Tablas que usa: `perfiles`, `clases`, `recursos`, `pautas`, `horarios`, `festivo
 | `proponedor` | Propone funcionalidades |
 | `seguridad` | Revisa los permisos de Supabase con lo exportado |
 | `profesor-ingles` | Revisa el contenido de las lecciones |
+| `backend` | Revisa la configuración de Supabase con lo exportado |
+| `frontend` | Mejora el diseño con unslop, tras aprobar la dirección |
 
-Para un ciclo completo, usa `director`. Las fichas y sus estados se explican en `mejora/README.md`. Las propuestas las aprueba solo el usuario.
+Para un ciclo completo, usa `director`. Las fichas y sus estados se explican en `mejora/README.md`. Las propuestas las aprueba solo el usuario. `node mejora/progreso.mjs` muestra el avance.
 
-Para rediseñar una pantalla, usa la skill `unslop:unslop` en la conversación principal: necesita que el usuario apruebe la dirección visual antes de editar.
+Para rediseñar una pantalla, usa el agente `frontend`. Primero propone una dirección visual y solo edita cuando el usuario la aprueba.

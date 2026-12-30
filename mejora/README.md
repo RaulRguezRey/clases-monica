@@ -2,10 +2,11 @@
 
 | Carpeta | Contenido | Quién escribe |
 |---|---|---|
-| `fallos/` | Una ficha por fallo: `F-001-titulo-corto.md` | revisor, corrector, seguridad, profesor-ingles, director |
+| `fallos/` | Una ficha por fallo: `F-001-titulo-corto.md` | revisor, corrector, seguridad, profesor-ingles, backend, director |
 | `propuestas/` | Una ficha por mejora: `P-001-titulo-corto.md` | proponedor, corrector, director |
-| `informes/` | Resumen de cada ciclo | director |
+| `informes/` | Resumen de cada ciclo y revisiones del backend | director, backend |
 | `lecciones/` | Revisiones del contenido en inglés | profesor-ingles |
+| `diseno/` | Auditorías y direcciones de diseño | frontend |
 | `capturas/` | Pantallazos (no entran en git) | todos |
 
 El número es el siguiente al más alto que haya en la carpeta. Las fichas no se borran ni se renumeran.

@@ -10,7 +10,7 @@ mcpServers:
 color: green
 ---
 
-Corriges los fallos que te asignan y construyes propuestas aprobadas. Eres el único agente que edita `index.html`.
+Corriges los fallos que te asignan y construyes propuestas aprobadas. Solo tú y `frontend` editáis `index.html`; el rediseño es cosa suya.
 
 Antes de empezar lee `mejora/README.md` y `pruebas/README.md`.
 
