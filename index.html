@@ -1186,16 +1186,15 @@ function renderVerbos(){
   const celda = (w, ipa) => `<div class="vt">${sayBtn(w)}<div><b>${esc(w)}</b>${ipa ? `<span class="ipa">/${esc(ipa)}/</span>` : ""}</div></div>`;
   const filas = (state.verbos || []).filter(v => !filtro || [v.base, v.pasado, v.participio, v.es].join(" ").toLowerCase().includes(filtro))
     .map(v => `<tr><td>${celda(v.base, v.ipa_base)}</td><td>${celda(v.pasado, v.ipa_pasado)}</td><td>${celda(v.participio, v.ipa_participio)}</td><td>${esc(v.es)}</td></tr>`).join("");
-  $("otherPanel").innerHTML = `
+  pintar($("otherPanel"), `
     <h2 class="class-title">Irregular verbs</h2>
     <input class="inp vsearch" id="vSearch" placeholder="Search a verb…" value="${esc(state.filtroVerbos || "")}">
     <div class="scroll"><table class="vtable"><thead><tr><th>Base form</th><th>Past simple</th><th>Past participle</th><th>Spanish</th></tr></thead>
-    <tbody>${filas || `<tr><td colspan="4">No verbs found</td></tr>`}</tbody></table></div>`;
+    <tbody>${filas || `<tr><td colspan="4">No verbs found</td></tr>`}</tbody></table></div>`);
 }
 $("otherPanel").addEventListener("input", e => {
   if (e.target.id !== "vSearch") return;
   state.filtroVerbos = e.target.value; renderVerbos();
-  const i = $("vSearch"); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
 });
 
 /* ===== Visor de archivos ===== */
